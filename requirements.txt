@@ -1,0 +1,6 @@
+pytest>=9.0
+pytest-playwright>=0.10
+pytest-html>=4.1
+python-dotenv>=1.0
+pyotp>=2.9
+pytest-xdist>=3.6

@@ -1,0 +1,9 @@
+.venv/
+.env
+.auth/
+reports/
+__pycache__/
+.pytest_cache/
+test-results/
+playwright-report/
+node_modules/

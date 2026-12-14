@@ -1,0 +1,171 @@
+"""Shared test setup.
+
+Login: once per run. The session saved by RUN.bat -> 1 (tools/login_once.py) is reused; if it has ended,
+the run logs in again (2FA code from ADMIN_TOTP_SECRET, or typed in the window) and saves the new session.
+
+Each test gets its OWN browser tab, already logged in, so one failing test cannot break the next one.
+When a test fails, reports/failures/<test>/ gets: screenshot.png, video.webm and trace.zip
+(open a trace with: .venv\\Scripts\\playwright show-trace reports\\failures\\<test>\\trace.zip).
+"""
+import base64
+import os
+import re
+import shutil
+
+import pytest
+from playwright.sync_api import expect
+
+import config
+import session_store
+from pages.login_page import LoginPage, ask_code_in_terminal
+
+FAILURES = config.REPORTS / "failures"
+VIDEO_TMP = config.REPORTS / ".video_tmp"
+
+
+def pytest_sessionstart(session):
+    shutil.rmtree(FAILURES, ignore_errors=True)
+    shutil.rmtree(VIDEO_TMP, ignore_errors=True)
+    shutil.rmtree(config.REPORTS / "screenshots", ignore_errors=True)  # old layout
+
+
+def pytest_collection_modifyitems(items):
+    """Logout ends the saved session, so it always runs last."""
+    items.sort(key=lambda item: item.get_closest_marker("logout") is not None)
+
+
+# ---------- browser settings ----------
+@pytest.fixture(scope="session")
+def browser_type_launch_args(browser_type_launch_args, pytestconfig):
+    headed = pytestconfig.getoption("--headed", default=False)
+    return {**browser_type_launch_args, "headless": config.HEADLESS and not headed}
+
+
+@pytest.fixture(scope="session")
+def browser_context_args(browser_context_args):
+    return {**browser_context_args, "base_url": config.BASE_URL, "viewport": {"width": 1440, "height": 900}}
+
+
+def _logged_in(browser, context_args) -> bool:
+    """Open the panel with the saved session and see whether it lands inside or on the login page."""
+    context = session_store.new_context(browser, **context_args)
+    page = context.new_page()
+    try:
+        page.goto("/partners")
+        inside = page.get_by_role("link", name="Partners")
+        outside = page.get_by_test_id("email")
+        expect(inside.or_(outside).first).to_be_visible(timeout=30_000)
+        return inside.is_visible()
+    finally:
+        context.close()
+
+
+# ---------- login once per run ----------
+@pytest.fixture(scope="session")
+def admin_login(browser, browser_context_args, pytestconfig):
+    if not config.HAS_CREDENTIALS:
+        pytest.skip(config.MISSING_LOGIN)
+    if session_store.STATE.exists() and _logged_in(browser, browser_context_args):
+        return
+
+    def ask_code():
+        if os.environ.get("PYTEST_XDIST_WORKER"):  # parallel browsers cannot ask you for a code
+            raise RuntimeError("the saved login has ended. Log in first: RUN.bat -> 1, "
+                               "or .venv\\Scripts\\python tools\\login_once.py")
+        capture = pytestconfig.pluginmanager.getplugin("capturemanager")
+        capture.suspend_global_capture(in_=True)  # show the prompt in the window
+        try:
+            print("\nThe saved login has ended - logging in again.")
+            return ask_code_in_terminal()
+        finally:
+            capture.resume_global_capture()
+
+    context = browser.new_context(**browser_context_args)
+    page = context.new_page()
+    try:
+        LoginPage(page).open().login_as_admin(
+            config.ADMIN_EMAIL, config.ADMIN_PASSWORD, config.ADMIN_TOTP_SECRET, ask_code)
+        expect(page.get_by_role("link", name="Partners")).to_be_visible(timeout=30_000)
+        session_store.save(context, page)
+    except Exception as exc:
+        config.REPORTS.mkdir(exist_ok=True)
+        page.screenshot(path=str(config.REPORTS / "login_failed.png"))
+        pytest.exit(f"Admin login failed: {exc}. See reports/login_failed.png", returncode=1)
+    finally:
+        context.close()
+
+
+# ---------- one logged-in browser per run, a fresh tab for every test ----------
+@pytest.fixture(scope="session")
+def admin_context(admin_login, browser, browser_context_args):
+    """Shares login storage and the browser cache, so each new tab opens the panel quickly."""
+    extra = {}
+    if config.RECORD_VIDEO:
+        VIDEO_TMP.mkdir(parents=True, exist_ok=True)
+        extra["record_video_dir"] = str(VIDEO_TMP)
+    context = session_store.new_context(browser, **browser_context_args, **extra)
+    context.set_default_timeout(20_000)
+    if config.RECORD_TRACE:
+        context.tracing.start(screenshots=True, snapshots=True, sources=False)
+    yield context
+    if config.RECORD_TRACE:
+        context.tracing.stop()
+    context.close()
+    shutil.rmtree(VIDEO_TMP, ignore_errors=True)
+
+
+@pytest.fixture
+def admin_page(admin_context, request):
+    """A new tab for this test only: a dialog or error left by one test cannot affect the next."""
+    if config.RECORD_TRACE:
+        admin_context.tracing.start_chunk()
+    page = admin_context.new_page()
+    yield page
+
+    rep = getattr(request.node, "rep_call", None)
+    failed = rep is not None and rep.failed
+    folder = FAILURES / _safe(request.node.nodeid)
+    if failed:
+        folder.mkdir(parents=True, exist_ok=True)
+    if config.RECORD_TRACE:
+        admin_context.tracing.stop_chunk(path=str(folder / "trace.zip") if failed else None)
+    video = page.video
+    page.close()
+    if video:
+        try:
+            if failed:
+                video.save_as(str(folder / "video.webm"))
+            video.delete()
+        except Exception:
+            pass
+
+
+def _safe(nodeid: str) -> str:
+    return re.sub(r"[^\w.-]", "_", nodeid.split("::", 1)[-1])[:120]
+
+
+# ---------- remember the result + screenshot into the HTML report ----------
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    if report.when == "call":
+        item.rep_call = report
+    if report.when != "call" or not report.failed:
+        return
+    page = item.funcargs.get("admin_page") or item.funcargs.get("page")
+    if page is None or page.is_closed():
+        return
+    folder = FAILURES / _safe(item.nodeid)
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        png = page.screenshot(path=str(folder / "screenshot.png"), full_page=True)
+    except Exception:
+        return
+    html = item.config.pluginmanager.getplugin("html")
+    if html:
+        extras = getattr(report, "extras", [])
+        extras.append(html.extras.png(base64.b64encode(png).decode()))
+        extras.append(html.extras.url(page.url))
+        extras.append(html.extras.text(f"Video + trace: reports/failures/{folder.name}/", name="Evidence"))
+        report.extras = extras

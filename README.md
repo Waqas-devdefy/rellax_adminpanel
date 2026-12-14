@@ -1,0 +1,74 @@
+# Rellax Admin Panel – UI Automation
+
+Automated browser tests for the staging admin panel (https://stage.rellax.co).
+Python + pytest + Playwright, Page Object Model. Plan: `D:\project\tabeer\rellax-qa-audit\03-admin-panel-automation-plan.md`.
+
+## How to run
+Double-click **`RUN.bat`** and choose:
+
+| Key | What it does | Time |
+|---|---|---|
+| 1 | Login: type the 6-digit code from your phone (only needed when the saved login has ended) | 20 s |
+| 2 | Quick tests: 41 read-only + validation tests, changes nothing on staging | ~1.5 min |
+| 3 | All flows: quick tests + 7 create/update flows that add `QA-AUTO-…` records | ~3 min |
+| 4 / 5 | Same as 2 / 3 but in a visible browser, slowed down, one test at a time | longer |
+| 6 | Open the last report | – |
+
+Options 2–5 check the login first and ask for the code only if it has ended.
+The report (`reports\report.html`) opens at the end. For every **failed** test, `reports\failures\<test>\` has
+`screenshot.png`, `video.webm` and `trace.zip` (step-by-step replay:
+`.venv\Scripts\playwright show-trace reports\failures\<test>\trace.zip`).
+
+Commands (always use the project's Python in `.venv` – plain `pytest` will not work):
+```
+.venv\Scripts\pytest                                  quick tests (4 in parallel)
+.venv\Scripts\pytest -m "not risky and not logout"    all flows
+.venv\Scripts\pytest --headed --slowmo 400 -n 0       watch, one at a time
+.venv\Scripts\pytest tests\test_partners.py           one file
+.venv\Scripts\pytest -m logout                        logout test (ends the saved login)
+```
+Faster runs without failure video/trace: set `RECORD_VIDEO=0` / `RECORD_TRACE=0` in `.env`.
+
+## Login details
+`.env` (private, git-ignored) holds `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optional `ADMIN_TOTP_SECRET`.
+The admin login has 2FA. With `ADMIN_TOTP_SECRET` (setup key from a 2FA reset; save it with
+`tools\set_totp_from_clipboard.ps1`) codes are generated automatically and you never type a code.
+
+## What is covered
+| Area | Read-only / validation (menu 2) | Create / update (menu 3) |
+|---|---|---|
+| Login | page loads, empty fields, bad email format, wrong password, valid admin + 2FA | – |
+| Navigation | all 8 menu items open the right page | – |
+| Partners | columns, search, no-match, paging, detail sections, Add form + Cancel, required-field errors, invalid email, Add Provider User errors | create partner (with logo upload), values on detail page, change Patient Home Screen, add provider user, promote to Provider Manager and demote back |
+| App Users | columns, search, no-match, paging, user detail, Add form + Cancel, required-field errors, invalid email | create patient user under the QA partner, check detail |
+| Analytics | cards + chart, partner filter finds a partner | – |
+| Relaxation Tips | yearly list, Edit opens and leaves without saving | edit last tip, verify, restore original |
+| Password Reset | search box (no reset clicked) | – |
+| Break Glass | list columns, Add form + Cancel, required-field errors | – (never saved) |
+| Resources / Settings | guides shown / fields shown (nothing changed) | – |
+
+**Never automated** (risky on shared staging): password/OTP reset, PHI grant/revoke, block/sponsor/payment,
+Export, saving a Break Glass record, Settings changes, deleting provider users.
+
+## Test data
+All records start with `QA-AUTO-` and use `@example.com` emails and 202-555-01xx phone numbers (reserved, nobody's).
+There is no cleanup yet: the panel has no delete for partners/app users. Ask the developers to remove `QA-AUTO-%` records.
+
+## Findings from automation (check with the developers)
+1. **Add User** saves without a Partner – the user guide lists Partner as a form field, but it is not required.
+2. **Add Break Glass User** shows no "Partner required" error (guide says Partner is required). Not tested by saving, on purpose.
+3. **Add Partner**: if Save is pressed while the logo is still uploading, nothing happens and no message is shown.
+
+## How the tests are built
+- One logged-in browser per run; **every test gets its own new tab**, so one failure cannot break the next test.
+- Tests wait for the panel's real server replies (lists, saves), not fixed pauses.
+- Read-only tests use the first row with real data, not blindly the first row.
+- Create/update tests share one QA partner + provider user created on first use; any single flow can run alone.
+- The Node.js Playwright starter that was in this folder was moved to `D:\project\rellax_admin_playwright_js`.
+
+## Layout
+- `pages/` – one class per screen. Fix locators here when the UI changes.
+- `tests/` – the tests. Markers: `smoke`, `login`, `negative`, `create`, `update`, `logout`, `risky`.
+- `tools/` – `login_once.py` (menu option 1), `discover.py` (read-only screen mapper), `set_totp_from_clipboard.ps1`.
+- `data/test_data.py` – synthetic QA data; `data/qa_logo.png` – test logo.
+- `session_store.py` – saved login session; `config.py` – reads `.env`, refuses non-staging URLs.

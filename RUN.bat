@@ -1,0 +1,69 @@
+@echo off
+REM Rellax admin panel automation - double-click this file.
+cd /d "%~dp0"
+set PY=.venv\Scripts\python.exe
+
+:menu
+cls
+echo ============================================
+echo    Rellax Admin Panel - Automation
+echo ============================================
+echo   1  Login (type the 6-digit code from your phone)
+echo   2  Quick tests      - read-only, changes nothing
+echo   3  All flows        - also creates QA-AUTO test data
+echo   4  Watch quick tests in a browser window (one test at a time)
+echo   5  Watch all flows in a browser window (one test at a time)
+echo   6  Open last report
+echo   0  Exit
+echo.
+choice /c 1234560 /n /m "Choose 1-6 or 0: "
+set PICK=%errorlevel%
+if %PICK%==1 goto login
+if %PICK%==2 goto quick
+if %PICK%==3 goto all
+if %PICK%==4 goto watchquick
+if %PICK%==5 goto watchall
+if %PICK%==6 goto report
+goto :eof
+
+:login
+%PY% tools\login_once.py
+pause
+goto menu
+
+:quick
+%PY% tools\login_once.py --if-needed || goto loginfailed
+%PY% -m pytest
+goto done
+
+:all
+%PY% tools\login_once.py --if-needed || goto loginfailed
+%PY% -m pytest -m "not risky and not logout"
+goto done
+
+:watchquick
+%PY% tools\login_once.py --if-needed || goto loginfailed
+%PY% -m pytest --headed --slowmo 400 -n 0
+goto done
+
+:watchall
+%PY% tools\login_once.py --if-needed || goto loginfailed
+%PY% -m pytest -m "not risky and not logout" --headed --slowmo 400 -n 0
+goto done
+
+:report
+start "" "reports\report.html"
+goto menu
+
+:loginfailed
+echo.
+echo Login did not work - see the message above. Tests were not started.
+pause
+goto menu
+
+:done
+start "" "reports\report.html"
+echo.
+echo Finished. The report opened in your browser. Failed tests have a screenshot, video and trace in reports\failures\
+pause
+goto menu
