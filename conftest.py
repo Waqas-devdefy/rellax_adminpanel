@@ -154,10 +154,14 @@ class WriteBlocker:
             route.continue_()
         else:
             self.attempts.append(f"{route.request.method} {route.request.url.split('?')[0].split('rellax.co')[-1]}")
-            route.abort()
+            # answer as a refused save, so the panel shows this message instead of a "Failed to fetch" page
+            route.fulfill(status=400, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+                          body='{"statusCode":400,"message":"Blocked by QA automation - nothing was saved"}')
 
     def expect_none(self):
-        assert not self.attempts, f"Validation missing: the panel tried to save -> {self.attempts} (blocked, nothing saved)"
+        assert not self.attempts, (
+            "VALIDATION MISSING (app bug, not a test problem): the panel accepted wrong input and tried to save it. "
+            f"The test blocked the save, so nothing was created on staging. Request: {self.attempts}")
 
 
 @pytest.fixture
