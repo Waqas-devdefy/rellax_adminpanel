@@ -83,9 +83,7 @@ def test_add_user_date_of_birth_wrong_format(admin_page, block_writes):
 
 
 @pytest.mark.negative
-@pytest.mark.known_bug
-@pytest.mark.xfail(strict=True, reason="BUG: Add User accepts a date of birth in the future (found 2026-12-15). "
-                                       "When fixed this test passes and pytest reports XPASS: remove this mark.")
+@pytest.mark.known_bug  # BUG-1 in rellax-qa-audit/05: future date of birth accepted (found 2026-12-15)
 def test_add_user_future_date_of_birth_rejected(admin_page, block_writes):
     """A patient cannot be born in the future. Fails with 'Validation missing' if the panel tries to save."""
     partner = PartnersListPage(admin_page).goto().usable_value("Partner Name")

@@ -59,9 +59,10 @@ There is no cleanup yet: the panel has no delete for partners/app users. Ask the
 2. **Add Break Glass User** shows no "Partner required" error (guide says Partner is required). Not tested by saving, on purpose.
 3. **Add Partner**: if Save is pressed while the logo is still uploading, nothing happens and no message is shown.
 
-## Known bugs (tests marked `known_bug`)
-These tests check something that is broken today. They show as **xfailed** (expected to fail) and keep the run green.
-When the developers fix it, pytest shows **XPASS** and fails the run: then remove the `xfail` mark from the test.
+## Known bugs (menu 7)
+Tests marked `known_bug` re-check bugs already reported to the developers. They are **not** part of options 2–5,
+so those reports stay clean. Run **RUN.bat → 7**: FAILED means the bug is still there, PASSED means it is fixed
+(then remove the `known_bug` mark so the test joins the normal runs).
 - Add User accepts a date of birth in the future (`test_add_user_future_date_of_birth_rejected`).
 
 Bug list and requests for the developers: `D:\project\rellax-qa-audit\05-admin-findings-and-requests.md`.

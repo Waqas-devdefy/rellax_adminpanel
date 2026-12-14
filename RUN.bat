@@ -14,9 +14,10 @@ echo   3  All flows        - also creates QA-AUTO test data
 echo   4  Watch quick tests in a browser window (one test at a time)
 echo   5  Watch all flows in a browser window (one test at a time)
 echo   6  Open last report
+echo   7  Re-check known bugs (FAILED = bug still there, PASSED = fixed)
 echo   0  Exit
 echo.
-choice /c 1234560 /n /m "Choose 1-6 or 0: "
+choice /c 12345670 /n /m "Choose 1-7 or 0: "
 set PICK=%errorlevel%
 if %PICK%==1 goto login
 if %PICK%==2 goto quick
@@ -24,6 +25,7 @@ if %PICK%==3 goto all
 if %PICK%==4 goto watchquick
 if %PICK%==5 goto watchall
 if %PICK%==6 goto report
+if %PICK%==7 goto bugs
 goto :eof
 
 :login
@@ -38,7 +40,7 @@ goto done
 
 :all
 %PY% tools\login_once.py --if-needed || goto loginfailed
-%PY% -m pytest -m "not risky and not logout"
+%PY% -m pytest -m "not risky and not logout and not known_bug"
 goto done
 
 :watchquick
@@ -48,8 +50,15 @@ goto done
 
 :watchall
 %PY% tools\login_once.py --if-needed || goto loginfailed
-%PY% -m pytest -m "not risky and not logout" --headed --slowmo 400 -n 0
+%PY% -m pytest -m "not risky and not logout and not known_bug" --headed --slowmo 400 -n 0
 goto done
+
+:bugs
+%PY% tools\login_once.py --if-needed || goto loginfailed
+%PY% -m pytest -m known_bug -n 0 --html=reports/known_bugs.html
+start "" "reports\known_bugs.html"
+pause
+goto menu
 
 :report
 start "" "reports\report.html"
