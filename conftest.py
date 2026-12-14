@@ -140,6 +140,31 @@ def admin_page(admin_context, request):
             pass
 
 
+class WriteBlocker:
+    """Stops every save request (POST/PUT/PATCH/DELETE) to the panel's server in this tab.
+    Validation tests use it: if the panel tries to save when it should not, nothing is saved
+    and `attempts` shows the request, so the test can fail with 'validation missing'."""
+
+    def __init__(self, page):
+        self.attempts: list[str] = []
+        page.route("**/api-stage.rellax.co/**", self._handle)
+
+    def _handle(self, route):
+        if route.request.method == "GET":
+            route.continue_()
+        else:
+            self.attempts.append(f"{route.request.method} {route.request.url.split('?')[0].split('rellax.co')[-1]}")
+            route.abort()
+
+    def expect_none(self):
+        assert not self.attempts, f"Validation missing: the panel tried to save -> {self.attempts} (blocked, nothing saved)"
+
+
+@pytest.fixture
+def block_writes(admin_page) -> WriteBlocker:
+    return WriteBlocker(admin_page)
+
+
 def _safe(nodeid: str) -> str:
     return re.sub(r"[^\w.-]", "_", nodeid.split("::", 1)[-1])[:120]
 

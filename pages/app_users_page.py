@@ -52,6 +52,11 @@ class AppUserFormPage(BasePage):
             self.phone.fill(data["phone"])
         if data.get("dob"):
             self.date_of_birth.fill(data["dob"])
+        if data.get("hearing_assistance"):
+            self.hearing_assistance.click()
+            expect(self.hearing_assistance).to_have_attribute("aria-checked", "true")
+        if data.get("home_screen"):
+            self.choose(self.home_screen, data["home_screen"])
         return self
 
     def save(self):
@@ -72,6 +77,10 @@ class AppUserDetailPage(BasePage):
     def wait(self):
         expect(self.heading).to_be_visible(timeout=20_000)
         return self
+
+    def paragraph_after(self, label: str) -> str:
+        """Value shown under a small label such as 'Hearing Aid Usage'."""
+        return self.page.locator(f"p:text-is('{label}') + p").first.inner_text().strip()
 
     def value(self, term: str) -> str:
         return self.page.locator(f"dt:text-is('{term}') + dd").first.inner_text().strip()

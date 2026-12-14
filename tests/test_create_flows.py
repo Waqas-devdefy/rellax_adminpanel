@@ -159,3 +159,151 @@ def test_u4_edit_tip_and_restore(admin_page):
         tips.submit_and_wait()
     tips = TipsPage(admin_page).goto()
     expect(tips.rows.nth(last).locator("td").nth(1)).to_have_text(original)
+
+
+# ---------- phase C: more changes on the QA partner only ----------
+def open_partner(page, partner: dict):
+    return PartnersListPage(page).goto().open_partner(partner["name"])
+
+
+@pytest.mark.update
+def test_u5_change_referral_code(admin_page, qa_partner):
+    detail = open_partner(admin_page, qa_partner)
+    new_code = RUN[-6:]
+    detail.referral_code.fill(new_code)
+    detail.click_and_wait_for_save(detail.save_referral_code, "/v1/partners")
+    detail = open_partner(admin_page, qa_partner)
+    expect(detail.referral_code).to_have_value(new_code)
+
+
+@pytest.mark.update
+@pytest.mark.negative
+def test_u6_referral_code_already_used_is_rejected(admin_page, qa_partner):
+    """Give the QA partner another partner's referral code: the panel must refuse it."""
+    detail = open_partner(admin_page, qa_partner)
+    before = detail.referral_code.input_value()
+    partners = PartnersListPage(admin_page).goto()
+    taken = next(partners.cell(r, "Referral Code") for r in partners.rows.all()
+                 if len(partners.cell(r, "Referral Code")) >= 4 and partners.cell(r, "Referral Code") not in (before, "N/A"))
+    detail = open_partner(admin_page, qa_partner)
+    detail.referral_code.fill(taken)
+    with admin_page.expect_response(lambda r: "/v1/partners" in r.url and r.request.method != "GET") as reply:
+        detail.save_referral_code.click()
+    assert not reply.value.ok, f"Duplicate referral code was accepted (HTTP {reply.value.status})"
+    detail = open_partner(admin_page, qa_partner)
+    expect(detail.referral_code).to_have_value(before)
+
+
+@pytest.mark.update
+def test_u7_change_plan(admin_page, qa_partner):
+    detail = open_partner(admin_page, qa_partner)
+    current = detail.plan.inner_text().strip()
+    plans = [p for p in detail.options_of(detail.plan) if p and p != current]
+    new = next((p for p in plans if "10 User" in p), plans[0])
+    detail.choose(detail.plan, new)
+    detail.click_and_wait_for_save(detail.save_plan, "/v1/partners")
+    detail = open_partner(admin_page, qa_partner)
+    expect(detail.plan).to_contain_text(new)
+
+
+@pytest.mark.update
+def test_u8_change_questionnaire(admin_page, qa_partner):
+    detail = open_partner(admin_page, qa_partner)
+    current = detail.questionnaire.inner_text().strip()
+    others = [q for q in detail.options_of(detail.questionnaire) if q and q != current]
+    if not others:
+        pytest.skip("No other questionnaire to choose")
+    detail.choose(detail.questionnaire, others[0])
+    detail.click_and_wait_for_save(detail.save_questionnaire, "/v1/partners")
+    detail = open_partner(admin_page, qa_partner)
+    expect(detail.questionnaire).to_contain_text(others[0])
+
+
+@pytest.mark.update
+def test_u9_change_theme_color(admin_page, qa_partner):
+    detail = open_partner(admin_page, qa_partner)
+    dialog = detail.open_theme()
+    box = detail.theme_color(dialog, "Primary Background")
+    # pure colours: the colour picker rounds others slightly (#12a4b6 comes back as #12a2b5)
+    new = "#0000ff" if box.input_value().lower() != "#0000ff" else "#ff0000"
+    box.fill(new)
+    detail.click_and_wait_for_save(dialog.get_by_role("button", name="Save Theme"), "/v1/partners")
+    detail = open_partner(admin_page, qa_partner)
+    expect(detail.theme_color(detail.open_theme(), "Primary Background")).to_have_value(new)
+
+
+@pytest.mark.create
+@pytest.mark.negative
+def test_c4_partner_duplicate_email_is_rejected(admin_page, qa_partner):
+    """A second partner with the QA partner's email must be refused (if it is not, a QA-AUTO duplicate is left)."""
+    dup = test_data.partner()
+    dup["email"] = qa_partner["email"]
+    form = PartnerFormPage(admin_page).goto().fill(dup)
+    with admin_page.expect_response(lambda r: r.url.split("?")[0].endswith("/v1/partners")
+                                    and r.request.method == "POST") as reply:
+        form.save_button.click()
+    assert not reply.value.ok, f"Duplicate partner email was accepted (HTTP {reply.value.status})"
+    form.expect_path("/partners/new")
+
+
+@pytest.fixture
+def qa_app_user(admin_page, qa_partner, qa_records) -> dict:
+    """An app user of the QA partner with every optional field filled (created once per run)."""
+    if "app_user" not in qa_records:
+        user = test_data.app_user(qa_partner["name"])
+        user["dob"] = "15-06-1985"
+        user["hearing_assistance"] = True
+        form = AppUserFormPage(admin_page).goto()
+        form.fill(user)
+        homes = [h for h in form.options_of(form.home_screen) if h and h != form.home_screen.inner_text().strip()]
+        if homes:
+            user["home_screen"] = homes[0]
+            form.choose(form.home_screen, homes[0])
+        form.save_and_wait()
+        expect(admin_page).not_to_have_url(re.compile(r"/users/new$"), timeout=20_000)
+        qa_records["app_user"] = user
+    return qa_records["app_user"]
+
+
+@pytest.mark.create
+def test_c5_app_user_all_fields_saved(admin_page, qa_app_user):
+    users = AppUsersListPage(admin_page).goto()
+    users.search(qa_app_user["email"])
+    detail = users.open_user_row(users.row_with(qa_app_user["email"]).first)
+    assert detail.value("Email") == qa_app_user["email"]
+    assert "1985" in detail.value("Date of Birth"), detail.value("Date of Birth")
+    assert qa_app_user["partner"] in detail.value("Referred By")
+    if qa_app_user.get("home_screen"):
+        assert detail.value("Patient Home Screen") == qa_app_user["home_screen"]
+
+
+@pytest.mark.create
+def test_c5_app_user_listed_under_partner(admin_page, qa_partner, qa_app_user):
+    open_partner(admin_page, qa_partner)
+    referred = admin_page.get_by_role("heading", name="Referred Users").locator("xpath=following::table[1]")
+    expect(referred.locator("tbody tr").filter(has_text=qa_app_user["email"])).to_have_count(1)
+
+
+@pytest.mark.create
+@pytest.mark.negative
+def test_c6_app_user_duplicate_email_is_rejected(admin_page, qa_app_user):
+    dup = test_data.app_user(qa_app_user["partner"])
+    dup["email"] = qa_app_user["email"]
+    form = AppUserFormPage(admin_page).goto().fill(dup)
+    with admin_page.expect_response(lambda r: "/patient-users" in r.url and r.request.method == "POST") as reply:
+        form.save_button.click()
+    assert not reply.value.ok, f"Duplicate app user email was accepted (HTTP {reply.value.status})"
+    form.expect_path("/users/new")
+
+
+@pytest.mark.create
+@pytest.mark.negative
+def test_c7_provider_user_duplicate_email_is_rejected(admin_page, qa_partner, qa_provider):
+    detail = open_partner(admin_page, qa_partner)
+    with admin_page.expect_response(lambda r: "/users" in r.url and r.request.method == "POST") as reply:
+        detail.add_provider_user("QA-AUTO Duplicate", qa_provider["email"])
+    assert not reply.value.ok, f"Duplicate provider user email was accepted (HTTP {reply.value.status})"
+    admin_page.keyboard.press("Escape")
+    _, row = provider_row(admin_page, qa_partner, qa_provider)
+    rows = admin_page.locator("tbody tr").filter(has_text=qa_provider["email"])
+    expect(rows).to_have_count(1)

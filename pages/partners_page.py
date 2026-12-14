@@ -84,6 +84,11 @@ class PartnerDetailPage(BasePage):
         self.save_home_screen = page.get_by_role("button", name="Save patient home screen")
         self.questionnaire = page.locator("[name='questionnaireId']")
         self.add_provider_user_button = page.get_by_role("button", name="Add Provider User")
+        # icon-only save buttons right after each field (they have no accessible name)
+        self.save_referral_code = self.referral_code.locator("xpath=following::button[1]")
+        self.save_plan = self.plan.locator("xpath=following::button[1]")
+        self.save_questionnaire = self.questionnaire.locator("xpath=following::button[1]")
+        self.customize_theme_button = page.get_by_role("button", name="Customize Theme")
         self.dialog = page.get_by_role("dialog")
 
     def wait(self):
@@ -98,6 +103,16 @@ class PartnerDetailPage(BasePage):
     def expect_identity(self, *texts: str):
         for t in texts:
             expect(self.page.get_by_role("heading", name=t, exact=True).first).to_be_visible()
+
+    # ---- theme ----
+    def open_theme(self):
+        self.customize_theme_button.click()
+        dialog = self.page.get_by_role("dialog", name="Customize Partner Theme")
+        expect(dialog).to_be_visible()
+        return dialog
+
+    def theme_color(self, dialog, label: str):
+        return dialog.get_by_role("textbox", name=re.compile(rf"^{re.escape(label)}", re.I))
 
     # ---- provider users ----
     def partner_users_section(self):

@@ -9,8 +9,8 @@ Double-click **`RUN.bat`** and choose:
 | Key | What it does | Time |
 |---|---|---|
 | 1 | Login: type the 6-digit code from your phone (only needed when the saved login has ended) | 20 s |
-| 2 | Quick tests: 41 read-only + validation tests, changes nothing on staging | ~1.5 min |
-| 3 | All flows: quick tests + 7 create/update flows that add `QA-AUTO-…` records | ~3 min |
+| 2 | Quick tests: 51 read-only + validation tests, changes nothing on staging | ~2 min |
+| 3 | All flows: quick tests + 17 create/update flows on `QA-AUTO-…` records only | ~5 min |
 | 4 / 5 | Same as 2 / 3 but in a visible browser, slowed down, one test at a time | longer |
 | 6 | Open the last report | – |
 
@@ -58,6 +58,15 @@ There is no cleanup yet: the panel has no delete for partners/app users. Ask the
 1. **Add User** saves without a Partner – the user guide lists Partner as a form field, but it is not required.
 2. **Add Break Glass User** shows no "Partner required" error (guide says Partner is required). Not tested by saving, on purpose.
 3. **Add Partner**: if Save is pressed while the logo is still uploading, nothing happens and no message is shown.
+
+## Known bugs (tests marked `known_bug`)
+These tests check something that is broken today. They show as **xfailed** (expected to fail) and keep the run green.
+When the developers fix it, pytest shows **XPASS** and fails the run: then remove the `xfail` mark from the test.
+- Add User accepts a date of birth in the future (`test_add_user_future_date_of_birth_rejected`).
+
+## Validation tests never save
+Tests that use the `block_writes` fixture stop every save request to the server. If the panel tries to save
+when it should refuse, nothing is saved and the test fails with "Validation missing".
 
 ## How the tests are built
 - One logged-in browser per run; **every test gets its own new tab**, so one failure cannot break the next test.
