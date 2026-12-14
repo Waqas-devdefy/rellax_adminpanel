@@ -63,7 +63,7 @@ There is no cleanup yet: the panel has no delete for partners/app users. Ask the
 Tests marked `known_bug` re-check bugs already reported to the developers. They are **not** part of options 2–5,
 so those reports stay clean. Run **RUN.bat → 7**: FAILED means the bug is still there, PASSED means it is fixed
 (then remove the `known_bug` mark so the test joins the normal runs).
-- Add User accepts a date of birth in the future (`test_add_user_future_date_of_birth_rejected`).
+- Add User and Edit User accept a date of birth in the future (`test_add_user_future_date_of_birth_rejected`, `test_edit_user_future_date_of_birth_rejected`).
 
 Bug list and requests for the developers: `D:\project\rellax-qa-audit\05-admin-findings-and-requests.md`.
 

@@ -133,3 +133,23 @@ def test_settings_password_mismatch(admin_page, block_writes):
     page.change_password_button.click()
     page.expect_field_error("Passwords don't match")
     block_writes.expect_none()
+
+
+@pytest.mark.negative
+@pytest.mark.known_bug  # BUG-1: Edit User also accepts a future date of birth (re-checked 2026-12-15)
+def test_edit_user_future_date_of_birth_rejected(admin_page, block_writes):
+    """Uses the shared QA app user. Saving is blocked, so the user is never changed."""
+    users = AppUsersListPage(admin_page).goto()
+    users.search("qa.auto.user.shared@example.com")
+    if users.row_with("qa.auto.user.shared@example.com").count() == 0:
+        pytest.skip("Shared QA app user not found: run RUN.bat -> 3 once")
+    users.open_user_row(users.row_with("qa.auto.user.shared@example.com").first)
+    admin_page.goto(admin_page.url.rstrip("/") + "/edit")
+    form = AppUserFormPage(admin_page)
+    expect(admin_page.get_by_role("heading", name="Edit User")).to_be_visible()
+    if not form.phone.input_value():
+        form.phone.fill("+12025550101")
+    form.date_of_birth.fill("2100-12-31")
+    form.save()
+    admin_page.wait_for_timeout(1000)  # give the form time to try a save, which would be blocked
+    block_writes.expect_none()
