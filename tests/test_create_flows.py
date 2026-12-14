@@ -3,8 +3,8 @@
 
     .venv\\Scripts\\pytest -m "create or update"          (or RUN.bat -> 3)
 
-Each test can run on its own: the QA partner and QA provider user are created the first time a test
-needs them (fixtures below) and then shared by the rest of the run.
+Each test can run on its own. Update tests reuse one fixed shared QA partner / provider / app user
+(created only if missing); create tests make 1 new partner, provider user and app user per run.
 Excluded on purpose: password reset, PHI access, block/sponsor/payment, export, break glass, settings.
 """
 import re
@@ -21,34 +21,68 @@ RUN = test_data.stamp()
 pytestmark = pytest.mark.xdist_group("qa_writes")  # parallel runs keep these together, in order
 
 
-# ---------- shared QA records (created once per run, on first use) ----------
+# ---------- shared QA records ----------
+# One fixed QA partner, provider user and app user are kept on staging and reused by every run.
+# They are created only if they are missing (first run ever, or after a cleanup).
+# Only the "create" tests make new records: 1 partner, 1 provider user and 1 app user per run.
+SHARED_PARTNER = {"name": "QA-AUTO-Partner-Shared", "location": "QA Test City",
+                  "email": "qa.auto.partner.shared@example.com", "phone": "+12025550100",
+                  "logo": test_data.LOGO_FILE}
+SHARED_PROVIDER = {"name": "QA-AUTO Provider Shared", "email": "qa.auto.provider.shared@example.com"}
+SHARED_APP_USER = {"first_name": "QA-AUTO", "last_name": "User-Shared", "email": "qa.auto.user.shared@example.com",
+                   "phone": "+12025550101", "dob": "15-06-1985", "hearing_assistance": True}
+
+
 @pytest.fixture(scope="session")
 def qa_records():
     return {}
 
 
+def create_partner(page, data: dict):
+    PartnerFormPage(page).goto().fill(data).save_and_wait()
+    expect(page).not_to_have_url(re.compile(r"/partners/new$"), timeout=20_000)
+
+
+def create_provider(page, partner: dict, data: dict):
+    detail = PartnersListPage(page).goto().open_partner(partner["name"])
+    with page.expect_response(lambda r: r.request.method == "POST" and "api-stage" in r.url) as reply:
+        dialog = detail.add_provider_user(data["name"], data["email"])
+    assert reply.value.ok, f"Create provider user failed: HTTP {reply.value.status}"
+    expect(dialog).to_be_hidden(timeout=20_000)
+
+
 @pytest.fixture
 def qa_partner(admin_page, qa_records) -> dict:
     if "partner" not in qa_records:
-        data = test_data.partner(RUN)
-        form = PartnerFormPage(admin_page).goto()
-        form.fill(data).save_and_wait()
-        expect(admin_page).not_to_have_url(re.compile(r"/partners/new$"), timeout=20_000)
-        qa_records["partner"] = data
+        partners = PartnersListPage(admin_page).goto()
+        partners.search(SHARED_PARTNER["name"])
+        if partners.row_with(SHARED_PARTNER["name"]).count() == 0:
+            create_partner(admin_page, SHARED_PARTNER)
+        qa_records["partner"] = SHARED_PARTNER
     return qa_records["partner"]
 
 
 @pytest.fixture
 def qa_provider(admin_page, qa_partner, qa_records) -> dict:
     if "provider" not in qa_records:
-        data = test_data.provider_user(RUN)
-        detail = PartnersListPage(admin_page).goto().open_partner(qa_partner["name"])
-        with admin_page.expect_response(lambda r: r.request.method == "POST" and "api-stage" in r.url) as reply:
-            dialog = detail.add_provider_user(data["name"], data["email"])
-        assert reply.value.ok, f"Create provider user failed: HTTP {reply.value.status}"
-        expect(dialog).to_be_hidden(timeout=20_000)
-        qa_records["provider"] = data
+        PartnersListPage(admin_page).goto().open_partner(qa_partner["name"])
+        row = admin_page.locator("tbody tr").filter(has_text=SHARED_PROVIDER["email"])
+        try:
+            expect(row.first).to_be_visible(timeout=8_000)
+        except AssertionError:
+            create_provider(admin_page, qa_partner, SHARED_PROVIDER)
+        qa_records["provider"] = SHARED_PROVIDER
     return qa_records["provider"]
+
+
+@pytest.fixture
+def new_partner(admin_page, qa_records) -> dict:
+    """A brand-new partner made by this run (tests the create flow itself)."""
+    if "new_partner" not in qa_records:
+        data = test_data.partner(RUN)
+        create_partner(admin_page, data)
+        qa_records["new_partner"] = data
+    return qa_records["new_partner"]
 
 
 def provider_row(page, partner: dict, provider: dict):
@@ -60,19 +94,19 @@ def provider_row(page, partner: dict, provider: dict):
 
 # ---------- tests ----------
 @pytest.mark.create
-def test_c1_create_partner_appears_in_list(admin_page, qa_partner):
+def test_c1_create_partner_appears_in_list(admin_page, new_partner):
     partners = PartnersListPage(admin_page).goto()
-    partners.search(qa_partner["name"])
-    row = partners.row_with(qa_partner["name"]).first
+    partners.search(new_partner["name"])
+    row = partners.row_with(new_partner["name"]).first
     expect(row).to_be_visible(timeout=15_000)
-    expect(row).to_contain_text(qa_partner["email"])
-    expect(row).to_contain_text(qa_partner["location"])
+    expect(row).to_contain_text(new_partner["email"])
+    expect(row).to_contain_text(new_partner["location"])
 
 
 @pytest.mark.create
-def test_c1_partner_detail_shows_saved_values(admin_page, qa_partner):
-    detail = PartnersListPage(admin_page).goto().open_partner(qa_partner["name"])
-    detail.expect_identity(qa_partner["name"], qa_partner["location"])
+def test_c1_partner_detail_shows_saved_values(admin_page, new_partner):
+    detail = PartnersListPage(admin_page).goto().open_partner(new_partner["name"])
+    detail.expect_identity(new_partner["name"], new_partner["location"])
     detail.expect_sections()
 
 
@@ -92,9 +126,11 @@ def test_u2_change_patient_home_screen(admin_page, qa_partner):
 
 
 @pytest.mark.create
-def test_c3_create_provider_user(admin_page, qa_partner, qa_provider):
-    _, row = provider_row(admin_page, qa_partner, qa_provider)
-    expect(row).to_contain_text(qa_provider["name"])
+def test_c3_create_provider_user(admin_page, qa_partner):
+    data = test_data.provider_user(RUN)
+    create_provider(admin_page, qa_partner, data)
+    _, row = provider_row(admin_page, qa_partner, data)
+    expect(row).to_contain_text(data["name"])
     expect(row.locator("td").nth(3)).to_have_text("Provider User")
 
 
@@ -248,19 +284,19 @@ def test_c4_partner_duplicate_email_is_rejected(admin_page, qa_partner):
 
 @pytest.fixture
 def qa_app_user(admin_page, qa_partner, qa_records) -> dict:
-    """An app user of the QA partner with every optional field filled (created once per run)."""
+    """The shared app user of the shared QA partner, with every optional field filled."""
     if "app_user" not in qa_records:
-        user = test_data.app_user(qa_partner["name"])
-        user["dob"] = "15-06-1985"
-        user["hearing_assistance"] = True
-        form = AppUserFormPage(admin_page).goto()
-        form.fill(user)
-        homes = [h for h in form.options_of(form.home_screen) if h and h != form.home_screen.inner_text().strip()]
-        if homes:
-            user["home_screen"] = homes[0]
-            form.choose(form.home_screen, homes[0])
-        form.save_and_wait()
-        expect(admin_page).not_to_have_url(re.compile(r"/users/new$"), timeout=20_000)
+        user = dict(SHARED_APP_USER, partner=qa_partner["name"])
+        users = AppUsersListPage(admin_page).goto()
+        users.search(user["email"])
+        if users.row_with(user["email"]).count() == 0:
+            form = AppUserFormPage(admin_page).goto()
+            form.fill(user)
+            homes = [h for h in form.options_of(form.home_screen) if h and h != form.home_screen.inner_text().strip()]
+            if homes:
+                form.choose(form.home_screen, homes[0])
+            form.save_and_wait()
+            expect(admin_page).not_to_have_url(re.compile(r"/users/new$"), timeout=20_000)
         qa_records["app_user"] = user
     return qa_records["app_user"]
 
@@ -273,8 +309,7 @@ def test_c5_app_user_all_fields_saved(admin_page, qa_app_user):
     assert detail.value("Email") == qa_app_user["email"]
     assert "1985" in detail.value("Date of Birth"), detail.value("Date of Birth")
     assert qa_app_user["partner"] in detail.value("Referred By")
-    if qa_app_user.get("home_screen"):
-        assert detail.value("Patient Home Screen") == qa_app_user["home_screen"]
+    assert detail.value("Patient Home Screen") not in ("", "N/A")
 
 
 @pytest.mark.create

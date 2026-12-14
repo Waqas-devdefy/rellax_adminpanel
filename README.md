@@ -64,6 +64,8 @@ These tests check something that is broken today. They show as **xfailed** (expe
 When the developers fix it, pytest shows **XPASS** and fails the run: then remove the `xfail` mark from the test.
 - Add User accepts a date of birth in the future (`test_add_user_future_date_of_birth_rejected`).
 
+Bug list and requests for the developers: `D:\project\rellax-qa-audit\05-admin-findings-and-requests.md`.
+
 ## Validation tests never save
 Tests that use the `block_writes` fixture stop every save request to the server. If the panel tries to save
 when it should refuse, nothing is saved and the test fails with "Validation missing".
@@ -72,7 +74,9 @@ when it should refuse, nothing is saved and the test fails with "Validation miss
 - One logged-in browser per run; **every test gets its own new tab**, so one failure cannot break the next test.
 - Tests wait for the panel's real server replies (lists, saves), not fixed pauses.
 - Read-only tests use the first row with real data, not blindly the first row.
-- Create/update tests share one QA partner + provider user created on first use; any single flow can run alone.
+- Update tests reuse three fixed records kept on staging: partner `QA-AUTO-Partner-Shared`, provider user
+  `qa.auto.provider.shared@example.com`, app user `qa.auto.user.shared@example.com` (created again only if missing).
+  Create tests add 1 partner, 1 provider user and 1 app user per full run. Any single flow can run alone.
 - The Node.js Playwright starter that was in this folder was moved to `D:\project\rellax_admin_playwright_js`.
 
 ## Layout
