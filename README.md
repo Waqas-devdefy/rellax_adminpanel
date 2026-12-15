@@ -59,6 +59,11 @@ There is no cleanup yet: the panel has no delete for partners/app users. Ask the
 2. **Add Break Glass User** shows no "Partner required" error (guide says Partner is required). Not tested by saving, on purpose.
 3. **Add Partner**: if Save is pressed while the logo is still uploading, nothing happens and no message is shown.
 
+## Partner roles (menu 8)
+Two test accounts on `QA-AUTO-Partner-Shared`: one **Provider Manager**, one **Provider User**.
+Fill `PROVIDER_MANAGER_*` and `PROVIDER_USER_*` in `.env`, then RUN.bat -> 8 logs both in and saves their sessions.
+Their tests (`tests/test_partner_roles.py`, marker `roles`) are skipped until then.
+
 ## Known bugs (menu 7)
 Tests marked `known_bug` re-check bugs already reported to the developers. They are **not** part of options 2–5,
 so those reports stay clean. Run **RUN.bat → 7**: FAILED means the bug is still there, PASSED means it is fixed

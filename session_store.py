@@ -9,16 +9,24 @@ import time
 import config
 
 DIR = config.ROOT / ".auth"
-STATE = DIR / "state.json"
+STATE = DIR / "state.json"                      # admin (kept for older code)
 SESSION_STORAGE = DIR / "session_storage.json"
+
+
+def files(role: str = "admin"):
+    """Saved-session files for a role: admin uses the original names, others get their own."""
+    if role == "admin":
+        return STATE, SESSION_STORAGE
+    return DIR / f"{role}_state.json", DIR / f"{role}_session_storage.json"
 MAX_AGE_MIN = 24 * 60  # the panel refreshes tokens itself; an ended session falls back to a new login
 
 
-def save(context, page):
+def save(context, page, role: str = "admin"):
+    state, session_storage = files(role)
     DIR.mkdir(exist_ok=True)
-    context.storage_state(path=str(STATE))
+    context.storage_state(path=str(state))
     data = page.evaluate("() => JSON.stringify(Object.assign({}, sessionStorage))")
-    SESSION_STORAGE.write_text(data, encoding="utf-8")
+    session_storage.write_text(data, encoding="utf-8")
 
 
 def is_fresh() -> bool:
@@ -38,12 +46,13 @@ def describe() -> dict:
     return {"cookies": len(state.get("cookies", [])), "localStorage": short(ls), "sessionStorage": short(ss)}
 
 
-def new_context(browser, **context_args):
-    """A browser context that starts already logged in from the saved session."""
+def new_context(browser, role: str = "admin", **context_args):
+    """A browser context that starts already logged in from the role's saved session."""
+    state, session_storage = files(role)
     args = {"base_url": config.BASE_URL, "viewport": {"width": 1440, "height": 900}, **context_args}
-    context = browser.new_context(**args, storage_state=str(STATE))
-    if SESSION_STORAGE.exists():
-        data = SESSION_STORAGE.read_text(encoding="utf-8")
+    context = browser.new_context(**args, storage_state=str(state))
+    if session_storage.exists():
+        data = session_storage.read_text(encoding="utf-8")
         context.add_init_script(
             "(() => { if (location.origin !== %s) return; const d = %s;"
             " for (const k in d) if (sessionStorage.getItem(k) === null) sessionStorage.setItem(k, d[k]); })()"

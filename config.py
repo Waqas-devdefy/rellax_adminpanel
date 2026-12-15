@@ -25,6 +25,30 @@ HAS_CREDENTIALS = bool(ADMIN_EMAIL and ADMIN_PASSWORD)
 AUTO_2FA = bool(ADMIN_TOTP_SECRET)
 MISSING_LOGIN = "fill ADMIN_EMAIL and ADMIN_PASSWORD in .env"
 
+
+
+def _secret(name: str) -> str:
+    value = os.getenv(name, "").replace(" ", "").upper()
+    return "" if value in ("", "YOURKEY") else value
+
+
+# Logins per role: (email, password, 2FA key). "admin" is the platform admin above.
+ACCOUNTS = {
+    "admin": (ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_TOTP_SECRET),
+    "manager": (os.getenv("PROVIDER_MANAGER_EMAIL", "").strip(), os.getenv("PROVIDER_MANAGER_PASSWORD", ""),
+                _secret("PROVIDER_MANAGER_TOTP_SECRET")),
+    "provider": (os.getenv("PROVIDER_USER_EMAIL", "").strip(), os.getenv("PROVIDER_USER_PASSWORD", ""),
+                 _secret("PROVIDER_USER_TOTP_SECRET")),
+}
+ROLE_ENV = {"admin": "ADMIN", "manager": "PROVIDER_MANAGER", "provider": "PROVIDER_USER"}
+ROLE_NAMES = {"admin": "Admin", "manager": "Provider Manager", "provider": "Provider User"}
+
+
+def has_login(role: str) -> bool:
+    email, password, _ = ACCOUNTS[role]
+    return bool(email and password)
+
+
 # Safety: this suite is for staging only.
 if "stage" not in BASE_URL:
     raise SystemExit(f"Refusing to run against {BASE_URL}: this suite is for staging only.")

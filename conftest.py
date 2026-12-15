@@ -95,6 +95,69 @@ def admin_login(browser, browser_context_args, pytestconfig):
         context.close()
 
 
+# ---------- partner roles (Provider Manager / Provider User) ----------
+def _role_session_works(browser, context_args, role: str) -> bool:
+    if not session_store.files(role)[0].exists():
+        return False
+    context = session_store.new_context(browser, role, **context_args)
+    page = context.new_page()
+    try:
+        page.goto("/")
+        inside = page.get_by_role("button", name="Logout")
+        expect(inside.or_(page.get_by_test_id("email")).first).to_be_visible(timeout=30_000)
+        return inside.is_visible()
+    finally:
+        context.close()
+
+
+def _role_context(role, browser, browser_context_args):
+    """Logged-in context for a partner role. Skips (does not fail) when that login is not set up yet."""
+    who, prefix = config.ROLE_NAMES[role], config.ROLE_ENV[role]
+    if not config.has_login(role):
+        pytest.skip(f"{who} login not set up: fill {prefix}_EMAIL / {prefix}_PASSWORD in .env")
+    if not _role_session_works(browser, browser_context_args, role):
+        email, password, secret = config.ACCOUNTS[role]
+        if not secret:
+            pytest.skip(f"{who} saved login has ended: log in with RUN.bat -> 8")
+        context = browser.new_context(**browser_context_args)
+        page = context.new_page()
+        LoginPage(page).open().login_as_admin(email, password, secret)
+        expect(page.get_by_role("button", name="Logout")).to_be_visible(timeout=30_000)
+        session_store.save(context, page, role)
+        context.close()
+    context = session_store.new_context(browser, role, **browser_context_args)
+    context.set_default_timeout(20_000)
+    return context
+
+
+@pytest.fixture(scope="session")
+def manager_context(browser, browser_context_args):
+    context = _role_context("manager", browser, browser_context_args)
+    yield context
+    context.close()
+
+
+@pytest.fixture(scope="session")
+def provider_context(browser, browser_context_args):
+    context = _role_context("provider", browser, browser_context_args)
+    yield context
+    context.close()
+
+
+@pytest.fixture
+def manager_page(manager_context):
+    page = manager_context.new_page()
+    yield page
+    page.close()
+
+
+@pytest.fixture
+def provider_page(provider_context):
+    page = provider_context.new_page()
+    yield page
+    page.close()
+
+
 # ---------- one logged-in browser per run, a fresh tab for every test ----------
 @pytest.fixture(scope="session")
 def admin_context(admin_login, browser, browser_context_args):
@@ -182,7 +245,8 @@ def pytest_runtest_makereport(item, call):
         item.rep_call = report
     if report.when != "call" or not report.failed:
         return
-    page = item.funcargs.get("admin_page") or item.funcargs.get("page")
+    page = next((item.funcargs[n] for n in ("admin_page", "manager_page", "provider_page", "page")
+                 if item.funcargs.get(n) is not None), None)
     if page is None or page.is_closed():
         return
     folder = FAILURES / _safe(item.nodeid)

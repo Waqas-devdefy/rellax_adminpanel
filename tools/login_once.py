@@ -1,10 +1,12 @@
-"""Log in to the admin panel and save the session for the test runs.
+"""Log in to the panel and save the session for the test runs.
 
-    .venv\\Scripts\\python tools\\login_once.py              log in now (asks for the 6-digit code)
-    .venv\\Scripts\\python tools\\login_once.py --if-needed  only if the saved login has ended (RUN.bat uses this)
+    .venv\\Scripts\\python tools\\login_once.py                       admin: log in now (asks for the 6-digit code)
+    .venv\\Scripts\\python tools\\login_once.py --if-needed           only if the saved login has ended (RUN.bat uses this)
+    .venv\\Scripts\\python tools\\login_once.py --role manager        Provider Manager test account
+    .venv\\Scripts\\python tools\\login_once.py --role provider       Provider User test account
 
-Uses ADMIN_EMAIL / ADMIN_PASSWORD from .env. The session (browser storage) is saved in .auth/ (git-ignored).
-With ADMIN_TOTP_SECRET in .env the code is generated automatically and nothing is asked.
+Logins come from .env (see .env.example). Sessions are saved in .auth/ (git-ignored), one per role.
+With a TOTP_SECRET in .env the code is generated automatically and nothing is asked.
 """
 import sys
 from pathlib import Path
@@ -17,47 +19,58 @@ import session_store  # noqa: E402
 from pages.login_page import LoginPage, ask_code_in_terminal  # noqa: E402
 
 
-def saved_session_works(browser) -> bool:
-    if not session_store.STATE.exists():
+def inside_panel(page):
+    """Logout is in every role's menu; the login page has the email field."""
+    return page.get_by_role("button", name="Logout")
+
+
+def saved_session_works(browser, role: str) -> bool:
+    if not session_store.files(role)[0].exists():
         return False
-    context = session_store.new_context(browser)
+    context = session_store.new_context(browser, role)
     page = context.new_page()
     try:
-        page.goto("/partners")
-        inside = page.get_by_role("link", name="Partners")
-        expect(inside.or_(page.get_by_test_id("email")).first).to_be_visible(timeout=30_000)
-        return inside.is_visible()
+        page.goto("/")
+        expect(inside_panel(page).or_(page.get_by_test_id("email")).first).to_be_visible(timeout=30_000)
+        return inside_panel(page).is_visible()
     finally:
         context.close()
 
 
 def main():
-    if_needed = "--if-needed" in sys.argv
-    if not config.HAS_CREDENTIALS:
-        raise SystemExit("Fill ADMIN_EMAIL and ADMIN_PASSWORD in .env first.")
+    args = sys.argv[1:]
+    if_needed = "--if-needed" in args
+    role = args[args.index("--role") + 1] if "--role" in args else "admin"
+    if role not in config.ACCOUNTS:
+        raise SystemExit(f"Unknown role '{role}'. Use one of: {', '.join(config.ACCOUNTS)}")
+    who = config.ROLE_NAMES[role]
+    if not config.has_login(role):
+        prefix = config.ROLE_ENV[role]
+        raise SystemExit(f"{who}: fill {prefix}_EMAIL and {prefix}_PASSWORD in .env first.")
+    email, password, secret = config.ACCOUNTS[role]
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        if if_needed and saved_session_works(browser):
-            print("Login OK (saved session still valid).")
+        if if_needed and saved_session_works(browser, role):
+            print(f"{who} login OK (saved session still valid).")
             return
-        if if_needed:
-            print("The saved login has ended - logging in again.")
+        if not secret:
+            print(f"\n{who} login - use the code for {who} from your authenticator app.")
         context = browser.new_context(base_url=config.BASE_URL, viewport={"width": 1440, "height": 900})
         page = context.new_page()
         try:
-            LoginPage(page).open().login_as_admin(
-                config.ADMIN_EMAIL, config.ADMIN_PASSWORD, config.ADMIN_TOTP_SECRET,
-                ask_code=ask_code_in_terminal, timeout=30_000)
-            expect(page.get_by_role("link", name="Partners")).to_be_visible(timeout=30_000)
+            LoginPage(page).open().login_as_admin(email, password, secret, ask_code=ask_code_in_terminal,
+                                                  timeout=30_000)
+            expect(inside_panel(page)).to_be_visible(timeout=30_000)
         except Exception as exc:
             config.REPORTS.mkdir(exist_ok=True)
-            page.screenshot(path=str(config.REPORTS / "login_failed.png"))
-            raise SystemExit(f"LOGIN FAILED: {exc}\nScreenshot: reports\\login_failed.png")
-        session_store.save(context, page)
+            shot = config.REPORTS / f"login_failed_{role}.png"
+            page.screenshot(path=str(shot))
+            raise SystemExit(f"{who} LOGIN FAILED: {exc}\nScreenshot: reports\\{shot.name}")
+        session_store.save(context, page, role)
         context.close()
-        if not saved_session_works(browser):
-            raise SystemExit("LOGIN FAILED: logged in, but the saved session does not open the panel.")
-        print("LOGGED IN - session saved. You can run the tests now.")
+        if not saved_session_works(browser, role):
+            raise SystemExit(f"{who} LOGIN FAILED: logged in, but the saved session does not open the panel.")
+        print(f"{who} LOGGED IN - session saved.")
 
 
 if __name__ == "__main__":

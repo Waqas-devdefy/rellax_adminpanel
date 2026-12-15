@@ -15,9 +15,10 @@ echo   4  Watch quick tests in a browser window (one test at a time)
 echo   5  Watch all flows in a browser window (one test at a time)
 echo   6  Open last report
 echo   7  Re-check known bugs (FAILED = bug still there, PASSED = fixed)
+echo   8  Login partner roles (Provider Manager + Provider User)
 echo   0  Exit
 echo.
-choice /c 12345670 /n /m "Choose 1-7 or 0: "
+choice /c 123456780 /n /m "Choose 1-8 or 0: "
 set PICK=%errorlevel%
 if %PICK%==1 goto login
 if %PICK%==2 goto quick
@@ -26,6 +27,7 @@ if %PICK%==4 goto watchquick
 if %PICK%==5 goto watchall
 if %PICK%==6 goto report
 if %PICK%==7 goto bugs
+if %PICK%==8 goto roles
 goto :eof
 
 :login
@@ -52,6 +54,12 @@ goto done
 %PY% tools\login_once.py --if-needed || goto loginfailed
 %PY% -m pytest -m "not risky and not logout and not known_bug" --headed --slowmo 400 -n 0
 goto done
+
+:roles
+%PY% tools\login_once.py --role manager
+%PY% tools\login_once.py --role provider
+pause
+goto menu
 
 :bugs
 %PY% tools\login_once.py --if-needed || goto loginfailed
