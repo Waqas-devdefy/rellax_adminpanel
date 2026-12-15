@@ -6,6 +6,8 @@ so a whole hour of runs needs only one code.
 import json
 import time
 
+from playwright.sync_api import expect
+
 import config
 
 DIR = config.ROOT / ".auth"
@@ -27,6 +29,32 @@ def save(context, page, role: str = "admin"):
     context.storage_state(path=str(state))
     data = page.evaluate("() => JSON.stringify(Object.assign({}, sessionStorage))")
     session_storage.write_text(data, encoding="utf-8")
+
+
+def who_is_logged_in(browser, role: str, **context_args) -> dict | None:
+    """Open the panel with the role's saved session and ask the server who this is: {"role", "email"}.
+    None = no saved session, it has ended, or it belongs to another account than the one now in .env."""
+    if not files(role)[0].exists():
+        return None
+    context = new_context(browser, role, **context_args)
+    page = context.new_page()
+    replies = []
+    page.on("response", lambda r: replies.append(r) if r.ok and r.request.method == "GET"
+            and r.url.split("?")[0].endswith("/v1/users/me") else None)
+    try:
+        page.goto("/")
+        inside = page.get_by_role("button", name="Logout")
+        expect(inside.or_(page.get_by_test_id("email")).first).to_be_visible(timeout=30_000)
+        if not inside.is_visible() or not replies:
+            return None
+        body = replies[-1].json()
+        me = body.get("data") or body
+        email = (me.get("email") or "").lower()
+        if email and email != config.ACCOUNTS[role][0].lower():
+            return None
+        return {"role": me.get("role"), "email": email}
+    finally:
+        context.close()
 
 
 def is_fresh() -> bool:

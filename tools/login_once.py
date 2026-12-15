@@ -24,17 +24,10 @@ def inside_panel(page):
     return page.get_by_role("button", name="Logout")
 
 
-def saved_session_works(browser, role: str) -> bool:
-    if not session_store.files(role)[0].exists():
-        return False
-    context = session_store.new_context(browser, role)
-    page = context.new_page()
-    try:
-        page.goto("/")
-        expect(inside_panel(page).or_(page.get_by_test_id("email")).first).to_be_visible(timeout=30_000)
-        return inside_panel(page).is_visible()
-    finally:
-        context.close()
+def stop_if_wrong_role(role: str, me: dict):
+    problem = config.wrong_role(role, me["role"])
+    if problem:
+        raise SystemExit(problem)
 
 
 def save_key_in_env(role: str, key: str):
@@ -66,9 +59,12 @@ def main():
     email, password, secret = config.ACCOUNTS[role]
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        if if_needed and saved_session_works(browser, role):
-            print(f"{who} login OK (saved session still valid).")
-            return
+        if if_needed:
+            me = session_store.who_is_logged_in(browser, role)
+            if me:
+                stop_if_wrong_role(role, me)
+                print(f"{who}: OK, already logged in ({email}). Nothing to do.")
+                return
         print(f"\n=== {who}: {email} ===\nOpening the login page, please wait...", flush=True)
         if not secret:
             print("Have this account's code ready in your authenticator app.", flush=True)
@@ -85,8 +81,10 @@ def main():
             raise SystemExit(f"{who} LOGIN FAILED: {exc}\nScreenshot: reports\\{shot.name}")
         session_store.save(context, page, role)
         context.close()
-        if not saved_session_works(browser, role):
+        me = session_store.who_is_logged_in(browser, role)
+        if not me:
             raise SystemExit(f"{who} LOGIN FAILED: logged in, but the saved session does not open the panel.")
+        stop_if_wrong_role(role, me)
         print(f"{who} LOGGED IN - session saved.")
 
 

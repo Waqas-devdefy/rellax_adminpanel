@@ -29,9 +29,53 @@ def pytest_sessionstart(session):
     shutil.rmtree(config.REPORTS / "screenshots", ignore_errors=True)  # old layout
 
 
-def pytest_collection_modifyitems(items):
-    """Logout ends the saved session, so it always runs last."""
-    items.sort(key=lambda item: item.get_closest_marker("logout") is not None)
+# ---------- roles: run and report in this order ----------
+ROLE_OF_FILE = {"test_provider_manager": "manager", "test_provider_user": "provider",
+                "test_break_glass_role": "breakglass"}  # every other file tests the admin
+ROLE_ORDER = list(config.ROLE_NAMES)
+
+
+def _role_of(nodeid: str) -> str:
+    return ROLE_OF_FILE.get(re.split(r"[\\/]", nodeid.split("::")[0])[-1].removesuffix(".py"), "admin")
+
+
+def pytest_addoption(parser):
+    parser.addoption("--only-role", choices=ROLE_ORDER, help="run the tests of one role only")
+
+
+def pytest_collection_modifyitems(config, items):
+    """Order: Admin, Provider Manager, Provider User, Break Glass. Logout ends the saved session, so it is last."""
+    only = config.getoption("--only-role")
+    if only:
+        config.hook.pytest_deselected(items=[i for i in items if _role_of(i.nodeid) != only])
+        items[:] = [i for i in items if _role_of(i.nodeid) == only]
+    items.sort(key=lambda i: (i.get_closest_marker("logout") is not None, ROLE_ORDER.index(_role_of(i.nodeid))))
+
+
+def pytest_html_results_table_header(cells):
+    cells.insert(1, '<th class="sortable" data-column-type="role">Role</th>')
+
+
+def pytest_html_results_table_row(report, cells):
+    role = _role_of(report.nodeid)
+    cells.insert(1, f'<td class="col-role">{ROLE_ORDER.index(role) + 1}. {config.ROLE_NAMES[role]}</td>')
+
+
+def pytest_terminal_summary(terminalreporter):
+    """One line per role, and why anything was skipped."""
+    stats = terminalreporter.stats
+    count = lambda kind, role: sum(_role_of(r.nodeid) == role for r in stats.get(kind, []))
+    terminalreporter.section("RESULT BY ROLE")
+    for role in ROLE_ORDER:
+        passed, skipped = count("passed", role), count("skipped", role)
+        failed = count("failed", role) + count("error", role)
+        if passed + failed + skipped:
+            terminalreporter.write_line(
+                f"  {config.ROLE_NAMES[role]:<18} {passed:>3} passed  {failed:>3} failed  {skipped:>3} skipped")
+    reasons = {r.longrepr[2].removeprefix("Skipped: ") for r in stats.get("skipped", [])
+               if isinstance(r.longrepr, tuple)}
+    for reason in sorted(reasons):
+        terminalreporter.write_line(f"  Skipped because: {reason}")
 
 
 # ---------- browser settings ----------
@@ -96,26 +140,13 @@ def admin_login(browser, browser_context_args, pytestconfig):
 
 
 # ---------- partner roles (Provider Manager / Provider User) ----------
-def _role_session_works(browser, context_args, role: str) -> bool:
-    if not session_store.files(role)[0].exists():
-        return False
-    context = session_store.new_context(browser, role, **context_args)
-    page = context.new_page()
-    try:
-        page.goto("/")
-        inside = page.get_by_role("button", name="Logout")
-        expect(inside.or_(page.get_by_test_id("email")).first).to_be_visible(timeout=30_000)
-        return inside.is_visible()
-    finally:
-        context.close()
-
-
 def _role_context(role, browser, browser_context_args):
     """Logged-in context for a partner role. Skips (does not fail) when that login is not set up yet."""
     who, prefix = config.ROLE_NAMES[role], config.ROLE_ENV[role]
     if not config.has_login(role):
         pytest.skip(f"{who} login not set up: fill {prefix}_EMAIL / {prefix}_PASSWORD in .env")
-    if not _role_session_works(browser, browser_context_args, role):
+    me = session_store.who_is_logged_in(browser, role, **browser_context_args)
+    if not me:
         email, password, secret = config.ACCOUNTS[role]
         if not secret:
             pytest.skip(f"{who} saved login has ended: log in with RUN.bat -> 8")
@@ -125,6 +156,10 @@ def _role_context(role, browser, browser_context_args):
         expect(page.get_by_role("button", name="Logout")).to_be_visible(timeout=30_000)
         session_store.save(context, page, role)
         context.close()
+        me = session_store.who_is_logged_in(browser, role, **browser_context_args) or {"role": None}
+    problem = config.wrong_role(role, me["role"])
+    if problem:
+        pytest.skip(problem)
     context = session_store.new_context(browser, role, **browser_context_args)
     context.set_default_timeout(20_000)
     return context
@@ -250,6 +285,12 @@ def block_writes(admin_page) -> WriteBlocker:
 def breakglass_blocked(breakglass_page) -> WriteBlocker:
     """Break Glass tests only look: any save they would trigger is stopped."""
     return WriteBlocker(breakglass_page)
+
+
+@pytest.fixture
+def manager_blocked(manager_page) -> WriteBlocker:
+    """The Provider Manager account works in a clinic other testers use: tests never save anything there."""
+    return WriteBlocker(manager_page)
 
 
 def _safe(nodeid: str) -> str:

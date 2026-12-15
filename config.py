@@ -45,6 +45,18 @@ ACCOUNTS = {
 ROLE_ENV = {"admin": "ADMIN", "manager": "PROVIDER_MANAGER", "provider": "PROVIDER_USER", "breakglass": "BREAK_GLASS"}
 ROLE_NAMES = {"admin": "Admin", "manager": "Provider Manager", "provider": "Provider User",
               "breakglass": "Break Glass user"}
+# What the server calls each role (GET /v1/users/me -> role). Used to catch an account saved under the wrong role.
+SERVER_ROLES = {"admin": "admin", "manager": "partner-manager", "provider": "partner-user",
+                "breakglass": "break-glass-user"}
+
+
+def wrong_role(role: str, server_role: str | None) -> str:
+    """Message when the account in .env has another role than its place says; empty when it is right."""
+    if server_role in (None, SERVER_ROLES[role]):
+        return ""
+    real = next((ROLE_NAMES[r] for r, s in SERVER_ROLES.items() if s == server_role), server_role)
+    return (f"WRONG ACCOUNT: {ROLE_ENV[role]}_EMAIL in .env ({ACCOUNTS[role][0]}) is a {real}, "
+            f"not a {ROLE_NAMES[role]}. Put a real {ROLE_NAMES[role]} account there.")
 
 
 def has_login(role: str) -> bool:
