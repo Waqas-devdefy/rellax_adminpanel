@@ -69,8 +69,9 @@ def main():
         if if_needed and saved_session_works(browser, role):
             print(f"{who} login OK (saved session still valid).")
             return
+        print(f"\n=== {who}: {email} ===\nOpening the login page, please wait...", flush=True)
         if not secret:
-            print(f"\n{who} login - use the code for {who} from your authenticator app.")
+            print("Have this account's code ready in your authenticator app.", flush=True)
         context = browser.new_context(base_url=config.BASE_URL, viewport={"width": 1440, "height": 900})
         page = context.new_page()
         try:

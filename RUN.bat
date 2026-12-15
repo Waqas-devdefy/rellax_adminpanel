@@ -56,9 +56,9 @@ goto done
 goto done
 
 :roles
-%PY% tools\login_once.py --role manager
-%PY% tools\login_once.py --role provider
-%PY% tools\login_once.py --role breakglass
+%PY% tools\login_once.py --role manager --if-needed
+%PY% tools\login_once.py --role provider --if-needed
+%PY% tools\login_once.py --role breakglass --if-needed
 pause
 goto menu
 

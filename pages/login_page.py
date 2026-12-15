@@ -108,23 +108,29 @@ class LoginPage(BasePage):
                     timeout=timeout)
         if MFA_PATH in self.page.url:
             expect(self.mfa_code).to_be_visible()
-            if totp_secret:
-                code = totp_code(totp_secret)
-            elif ask_code:
-                code = ask_code()
-            else:
-                raise RuntimeError("Login asks for a 2FA code: set ADMIN_TOTP_SECRET or type the code when asked")
-            self.mfa_code.fill(code)
-            self.mfa_verify.click()
-            rejected = self.page.get_by_text("Unable to Verify")
-            self.page.wait_for_function(
-                "() => !location.pathname.startsWith('/mfa') || document.body.innerText.includes('Unable to Verify')",
-                timeout=timeout,
-            )
-            if rejected.is_visible():
-                raise RuntimeError("2FA code rejected ('Unable to Verify'): wrong or expired code")
+            if not totp_secret and not ask_code:
+                raise RuntimeError("Login asks for a 2FA code: set the TOTP_SECRET in .env or type the code when asked")
+            tries = 1 if totp_secret else 3  # a typed code can be wrong or just expired: ask again
+            for left in range(tries - 1, -1, -1):
+                if self._submit_code(totp_code(totp_secret) if totp_secret else ask_code(), timeout):
+                    break
+                if not left:
+                    raise RuntimeError("2FA code rejected ('Unable to Verify'): wrong or expired code, "
+                                       "or a code from a different account")
+                print(f"    Code not accepted. Wait for a NEW code and check it is for {email} ({left} tries left).")
         self.wait_until_logged_in(timeout)
         return self
+
+    def _submit_code(self, code: str, timeout) -> bool:
+        """Send one 2FA code. True = accepted, False = the panel says 'Unable to Verify'."""
+        self.mfa_code.fill(code)
+        with self.page.expect_response(  # wait for this answer, not for an old error still on screen
+                lambda r: "cognito-idp" in r.url and r.request.method == "POST", timeout=timeout):
+            self.mfa_verify.click()
+        self.page.wait_for_function(
+            "() => !location.pathname.startsWith('/mfa') || document.body.innerText.includes('Unable to Verify')",
+            timeout=timeout)
+        return MFA_PATH not in self.page.url
 
     def wait_until_logged_in(self, timeout=30_000):
         """Logged in = we are past both the sign-in page and the 2FA page."""
