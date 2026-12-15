@@ -1,17 +1,17 @@
-"""Screens of a clinic login (Provider Manager). The admin does not have these."""
+"""Screens of a clinic login (Provider Manager, Provider User). The admin does not have these."""
 from playwright.sync_api import expect
 
 from .app_users_page import AppUserFormPage, AppUsersListPage
 from .base_page import BasePage, ListPage
 
-CLINIC_MENU = {"Study": "/study", "App Users": "/users", "Provider Users": "/partner-users",
-               "Activations": "/transactions", "Analytics": "/analytics", "Notifications": "/notifications",
-               "Resources": "/resources"}
+# Menu of both clinic roles; a Provider Manager also has "Provider Users"
+COMMON_MENU = {"Study": "/study", "App Users": "/users", "Activations": "/transactions", "Analytics": "/analytics",
+               "Notifications": "/notifications", "Resources": "/resources"}
 
 
 class ClinicPage(BasePage):
     def expect_app_loaded(self):
-        expect(self.page.get_by_role("link", name="Provider Users")).to_be_visible(timeout=30_000)
+        expect(self.page.get_by_role("link", name="Study")).to_be_visible(timeout=30_000)
 
 
 class ClinicUsersPage(ClinicPage, AppUsersListPage):

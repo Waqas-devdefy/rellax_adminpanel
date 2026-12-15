@@ -1,16 +1,30 @@
-"""Provider User (clinic staff, server role "partner-user").
+"""Provider User (clinic staff, server role "partner-user"): all clinic checks, but no access to the clinic's staff."""
+import re
 
-Needs a REAL Provider User account in PROVIDER_USER_* (.env). An account with another role is refused with a clear
-message, so a Provider Manager can never be tested here by mistake.
-"""
 import pytest
 from playwright.sync_api import expect
+
+from tests.clinic_checks import ClinicChecks
 
 pytestmark = [pytest.mark.roles, pytest.mark.smoke]
 
 
-def test_provider_user_lands_on_app_users(provider_page):
-    provider_page.goto("/")
-    expect(provider_page.get_by_test_id("header-search")).to_be_visible(timeout=30_000)
-    expect(provider_page.get_by_role("link", name="App Users")).to_be_visible()
-    expect(provider_page.get_by_role("link", name="Partners", exact=True)).to_have_count(0)
+@pytest.fixture
+def clinic_page(provider_page):
+    return provider_page
+
+
+class TestProviderUser(ClinicChecks):
+    HIDDEN = ["Provider Users"]
+
+
+# ---------- only a manager may see or add provider users ----------
+def test_provider_users_list_is_refused(clinic_page, clinic_blocked):
+    with clinic_page.expect_response(lambda r: "api-stage" in r.url and r.status == 403, timeout=30_000):
+        clinic_page.goto("/partner-users")
+    expect(clinic_page.get_by_text("Unauthorized")).to_be_visible()
+
+
+def test_add_provider_user_sends_back_to_users(clinic_page, clinic_blocked):
+    clinic_page.goto("/partner-users/new")
+    expect(clinic_page).to_have_url(re.compile(r"/users$"), timeout=30_000)

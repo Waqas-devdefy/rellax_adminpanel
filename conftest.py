@@ -288,9 +288,10 @@ def breakglass_blocked(breakglass_page) -> WriteBlocker:
 
 
 @pytest.fixture
-def manager_blocked(manager_page) -> WriteBlocker:
-    """The Provider Manager account works in a clinic other testers use: tests never save anything there."""
-    return WriteBlocker(manager_page)
+def clinic_blocked(clinic_page) -> WriteBlocker:
+    """The provider accounts work in a clinic other testers use: tests never save anything there.
+    clinic_page is defined in each provider test file (manager or provider login)."""
+    return WriteBlocker(clinic_page)
 
 
 def _safe(nodeid: str) -> str:
@@ -306,7 +307,7 @@ def pytest_runtest_makereport(item, call):
         item.rep_call = report
     if report.when != "call" or not report.failed:
         return
-    page = next((item.funcargs[n] for n in ("admin_page", "manager_page", "provider_page", "breakglass_page", "page")
+    page = next((item.funcargs[n] for n in ("clinic_page", "breakglass_page", "admin_page", "page")
                  if item.funcargs.get(n) is not None), None)
     if page is None or page.is_closed():
         return

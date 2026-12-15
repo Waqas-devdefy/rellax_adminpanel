@@ -9,7 +9,7 @@ Double-click **`RUN.bat`** and choose:
 | Key | What it does | Time |
 |---|---|---|
 | 1 | Login: type the 6-digit code from your phone (only needed when the saved login has ended) | 20 s |
-| 2 | Quick tests of all roles: 98 read-only + validation tests, changes nothing on staging | ~4 min |
+| 2 | Quick tests of all roles: 125 read-only + validation tests, changes nothing on staging | ~4 min |
 | 3 | All flows: quick tests + 17 create/update flows on `QA-AUTO-…` records only | ~5 min |
 | 4 / 5 | Same as 2 / 3 but in a visible browser, slowed down, one test at a time | longer |
 | 6 | Open the last report | – |
@@ -66,8 +66,11 @@ Tests run and are reported in this order; the report has a Role column and the w
 |---|---|---|---|
 | 1 | Admin | `ADMIN_*` | all other test files |
 | 2 | Provider Manager | `PROVIDER_MANAGER_*` | `tests/test_provider_manager.py` (31 checks + 1 known bug, saving always blocked) |
-| 3 | Provider User | `PROVIDER_USER_*` | `tests/test_provider_user.py` (login check only; needs a real Provider User account) |
+| 3 | Provider User | `PROVIDER_USER_*` | `tests/test_provider_user.py` (28 checks + 1 known bug, saving always blocked) |
 | 4 | Break Glass user | `BREAK_GLASS_*` | `tests/test_break_glass_role.py` (16 checks, read-only) |
+
+Checks that are the same for both provider roles are in `tests/clinic_checks.py`. The difference: only a Provider
+Manager can see and add Provider Users.
 
 Menu 8 only logs in: "OK, already logged in" means there is nothing to do. A rejected code can be typed again (3 tries).
 The server is asked which role each account really has; "WRONG ACCOUNT" means the account in `.env` has another role.
@@ -78,7 +81,7 @@ the key in `.env`, so its codes are automatic afterwards.
 Tests marked `known_bug` re-check bugs already reported to the developers. They are **not** part of options 2–5,
 so those reports stay clean. Run **RUN.bat → 7**: FAILED means the bug is still there, PASSED means it is fixed
 (then remove the `known_bug` mark so the test joins the normal runs).
-- Add User and Edit User accept a date of birth in the future, as Admin and as Provider Manager (`test_manager_add_user_future_date_of_birth_rejected`, `test_add_user_future_date_of_birth_rejected`, `test_edit_user_future_date_of_birth_rejected`).
+- Add User and Edit User accept a date of birth in the future, as Admin, Provider Manager and Provider User (`test_add_user_future_date_of_birth_rejected`, `test_edit_user_future_date_of_birth_rejected`).
 
 Bug list and requests for the developers: `D:\project\rellax-qa-audit\05-admin-findings-and-requests.md`.
 
