@@ -144,6 +144,20 @@ def provider_context(browser, browser_context_args):
     context.close()
 
 
+@pytest.fixture(scope="session")
+def breakglass_context(browser, browser_context_args):
+    context = _role_context("breakglass", browser, browser_context_args)
+    yield context
+    context.close()
+
+
+@pytest.fixture
+def breakglass_page(breakglass_context):
+    page = breakglass_context.new_page()
+    yield page
+    page.close()
+
+
 @pytest.fixture
 def manager_page(manager_context):
     page = manager_context.new_page()
@@ -232,6 +246,12 @@ def block_writes(admin_page) -> WriteBlocker:
     return WriteBlocker(admin_page)
 
 
+@pytest.fixture
+def breakglass_blocked(breakglass_page) -> WriteBlocker:
+    """Break Glass tests only look: any save they would trigger is stopped."""
+    return WriteBlocker(breakglass_page)
+
+
 def _safe(nodeid: str) -> str:
     return re.sub(r"[^\w.-]", "_", nodeid.split("::", 1)[-1])[:120]
 
@@ -245,7 +265,7 @@ def pytest_runtest_makereport(item, call):
         item.rep_call = report
     if report.when != "call" or not report.failed:
         return
-    page = next((item.funcargs[n] for n in ("admin_page", "manager_page", "provider_page", "page")
+    page = next((item.funcargs[n] for n in ("admin_page", "manager_page", "provider_page", "breakglass_page", "page")
                  if item.funcargs.get(n) is not None), None)
     if page is None or page.is_closed():
         return

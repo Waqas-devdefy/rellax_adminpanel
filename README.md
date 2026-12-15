@@ -59,10 +59,16 @@ There is no cleanup yet: the panel has no delete for partners/app users. Ask the
 2. **Add Break Glass User** shows no "Partner required" error (guide says Partner is required). Not tested by saving, on purpose.
 3. **Add Partner**: if Save is pressed while the logo is still uploading, nothing happens and no message is shown.
 
-## Partner roles (menu 8)
-Two test accounts on `QA-AUTO-Partner-Shared`: one **Provider Manager**, one **Provider User**.
-Fill `PROVIDER_MANAGER_*` and `PROVIDER_USER_*` in `.env`, then RUN.bat -> 8 logs both in and saves their sessions.
-Their tests (`tests/test_partner_roles.py`, marker `roles`) are skipped until then.
+## Other roles (menu 8)
+| Role | .env lines | Tests |
+|---|---|---|
+| Provider Manager | `PROVIDER_MANAGER_*` | `tests/test_partner_roles.py` |
+| Provider User | `PROVIDER_USER_*` | `tests/test_partner_roles.py` |
+| Break Glass user | `BREAK_GLASS_*` | `tests/test_break_glass_role.py` (16 checks, read-only) |
+
+RUN.bat -> 8 logs each role in and saves its session (one per role in `.auth/`). If an account is logging in for the
+first time ("Set up Authenticator"), the login finishes the 2FA setup itself and saves the key in `.env`, so its
+codes are automatic afterwards. Role tests are skipped while a role's login is not set up.
 
 ## Known bugs (menu 7)
 Tests marked `known_bug` re-check bugs already reported to the developers. They are **not** part of options 2–5,

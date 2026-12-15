@@ -7,6 +7,7 @@ from playwright.sync_api import Page, expect
 from .base_page import BasePage
 
 MFA_PATH = "/mfa/verify"
+MFA_SETUP_PATH = "/mfa/setup"  # first login of a new account: "Set up Authenticator" with a QR code
 _last_totp_step = None  # an authenticator code is accepted only once, so never reuse one
 
 
@@ -58,14 +59,53 @@ class LoginPage(BasePage):
         self.login_button.click()
         return self
 
-    def login_as_admin(self, email: str, password: str, totp_secret: str = "", ask_code=None, timeout=30_000):
-        """Full admin login: email + password, then the 2FA code, then wait for the panel.
+    def login_as_admin(self, email: str, password: str, totp_secret: str = "", ask_code=None, timeout=30_000,
+                       on_new_secret=None):
+        """Full login (any role): email + password, then the 2FA code, then wait for the panel.
 
         The code is generated from totp_secret if given; otherwise ask_code() is called and must
         return the 6-digit code the person reads from their authenticator app.
+        First login of a new account ("Set up Authenticator"): the setup key the login service sends
+        is captured, given to on_new_secret(key) to be saved, and used to finish the setup.
         """
+        secrets = []
+
+        def capture(response):
+            if "AssociateSoftwareToken" in (response.request.headers.get("x-amz-target") or ""):
+                try:
+                    secrets.append(response.json()["SecretCode"])
+                except Exception:
+                    pass
+
+        self.page.on("response", capture)
         self.login(email, password)
         self.page.wait_for_url(lambda url: self.PATH not in url, timeout=timeout)
+        # the app passes through "/" first, then shows 2FA setup, the 2FA code page, or the panel
+        landed = (self.page.get_by_text("Set up Authenticator").or_(self.mfa_code)
+                  .or_(self.page.get_by_role("button", name="Logout")))
+        expect(landed.first).to_be_visible(timeout=timeout)
+        if MFA_SETUP_PATH in self.page.url:
+            if on_new_secret is None:
+                raise RuntimeError("This account has no 2FA yet (Set up Authenticator page). "
+                                   "Log it in once with tools/login_once.py --role <role> to set it up.")
+            expect(self.page.get_by_text("Set up Authenticator")).to_be_visible()
+            for _ in range(20):
+                if secrets:
+                    break
+                self.page.wait_for_timeout(500)
+            if not secrets:
+                raise RuntimeError("Set up Authenticator page: setup key not received")
+            totp_secret = secrets[-1]
+            on_new_secret(totp_secret)
+            self.page.get_by_role("button", name=re.compile("scanned it", re.I)).click()
+            code_box = self.mfa_code.or_(self.page.locator("input[inputmode=numeric], input[autocomplete=one-time-code]"))
+            expect(code_box.first).to_be_visible(timeout=timeout)
+            if MFA_PATH not in self.page.url:  # code asked on the setup screen itself
+                code_box.first.fill(totp_code(totp_secret))
+                self.page.get_by_role("button", name=re.compile("complete setup|verify|confirm|submit|sign in", re.I)).first.click()
+                self.page.wait_for_function(
+                    "() => !location.pathname.startsWith('/mfa') || /Unable to Verify|invalid/i.test(document.body.innerText)",
+                    timeout=timeout)
         if MFA_PATH in self.page.url:
             expect(self.mfa_code).to_be_visible()
             if totp_secret:
@@ -89,7 +129,7 @@ class LoginPage(BasePage):
     def wait_until_logged_in(self, timeout=30_000):
         """Logged in = we are past both the sign-in page and the 2FA page."""
         self.page.wait_for_url(
-            lambda url: self.PATH not in url and MFA_PATH not in url, timeout=timeout
+            lambda url: self.PATH not in url and "/mfa/" not in url, timeout=timeout
         )
 
     def expect_error(self, message: str):

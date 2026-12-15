@@ -15,7 +15,7 @@ echo   4  Watch quick tests in a browser window (one test at a time)
 echo   5  Watch all flows in a browser window (one test at a time)
 echo   6  Open last report
 echo   7  Re-check known bugs (FAILED = bug still there, PASSED = fixed)
-echo   8  Login partner roles (Provider Manager + Provider User)
+echo   8  Login other roles (Provider Manager, Provider User, Break Glass)
 echo   0  Exit
 echo.
 choice /c 123456780 /n /m "Choose 1-8 or 0: "
@@ -58,6 +58,7 @@ goto done
 :roles
 %PY% tools\login_once.py --role manager
 %PY% tools\login_once.py --role provider
+%PY% tools\login_once.py --role breakglass
 pause
 goto menu
 

@@ -37,6 +37,22 @@ def saved_session_works(browser, role: str) -> bool:
         context.close()
 
 
+def save_key_in_env(role: str, key: str):
+    """Write the role's new 2FA setup key into .env (the line <ROLE>_TOTP_SECRET=)."""
+    name = f"{config.ROLE_ENV[role]}_TOTP_SECRET"
+    env = config.ROOT / ".env"
+    lines = env.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        if line.split("=", 1)[0].strip() == name:
+            lines[i] = f"{name}={key}"
+            break
+    else:
+        lines.append(f"{name}={key}")
+    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"2FA was set up for this account. Its setup key is saved in .env ({name}): codes are now automatic.")
+    print("To also use this account on your phone, add that key in your authenticator app (\"enter a setup key\").")
+
+
 def main():
     args = sys.argv[1:]
     if_needed = "--if-needed" in args
@@ -59,7 +75,7 @@ def main():
         page = context.new_page()
         try:
             LoginPage(page).open().login_as_admin(email, password, secret, ask_code=ask_code_in_terminal,
-                                                  timeout=30_000)
+                                                  timeout=30_000, on_new_secret=lambda k: save_key_in_env(role, k))
             expect(inside_panel(page)).to_be_visible(timeout=30_000)
         except Exception as exc:
             config.REPORTS.mkdir(exist_ok=True)

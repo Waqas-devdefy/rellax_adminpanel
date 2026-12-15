@@ -29,7 +29,7 @@ MISSING_LOGIN = "fill ADMIN_EMAIL and ADMIN_PASSWORD in .env"
 
 def _secret(name: str) -> str:
     value = os.getenv(name, "").replace(" ", "").upper()
-    return "" if value in ("", "YOURKEY") else value
+    return "" if value in ("", "YOURKEY") or "<" in value else value  # "<setup key>" = not filled in
 
 
 # Logins per role: (email, password, 2FA key). "admin" is the platform admin above.
@@ -39,9 +39,12 @@ ACCOUNTS = {
                 _secret("PROVIDER_MANAGER_TOTP_SECRET")),
     "provider": (os.getenv("PROVIDER_USER_EMAIL", "").strip(), os.getenv("PROVIDER_USER_PASSWORD", ""),
                  _secret("PROVIDER_USER_TOTP_SECRET")),
+    "breakglass": (os.getenv("BREAK_GLASS_EMAIL", "").strip(), os.getenv("BREAK_GLASS_PASSWORD", ""),
+                   _secret("BREAK_GLASS_TOTP_SECRET")),
 }
-ROLE_ENV = {"admin": "ADMIN", "manager": "PROVIDER_MANAGER", "provider": "PROVIDER_USER"}
-ROLE_NAMES = {"admin": "Admin", "manager": "Provider Manager", "provider": "Provider User"}
+ROLE_ENV = {"admin": "ADMIN", "manager": "PROVIDER_MANAGER", "provider": "PROVIDER_USER", "breakglass": "BREAK_GLASS"}
+ROLE_NAMES = {"admin": "Admin", "manager": "Provider Manager", "provider": "Provider User",
+              "breakglass": "Break Glass user"}
 
 
 def has_login(role: str) -> bool:
