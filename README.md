@@ -53,8 +53,8 @@ Export, saving a Break Glass record, Settings changes, deleting provider users.
 All records start with `QA-AUTO-` and use `@example.com` emails and 202-555-01xx phone numbers (reserved, nobody's).
 There is no cleanup yet: the panel has no delete for partners/app users. Ask the developers to remove `QA-AUTO-%` records.
 
-The `automated` clinic has one fixed test patient, Qaauto Patient (`qaautopatient@yopmail.com`): please keep it, the
-clinic-role tests read it.
+Two fixed test patients are read by the role tests, please keep them: `qaautopatient@yopmail.com` (clinic `automated`:
+Partner, Provider Manager, Provider User) and `qaautobreakglass@yopmail.com` (clinic `adminautomated`: Break Glass).
 
 ## Findings from automation (check with the developers)
 1. **Add User** saves without a Partner – the user guide lists Partner as a form field, but it is not required.
