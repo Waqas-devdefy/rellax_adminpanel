@@ -1,112 +1,200 @@
 # Rellax Admin Panel – UI Automation
 
-Automated browser tests for the staging admin panel (https://stage.rellax.co).
-Python + pytest + Playwright, Page Object Model. Plan: `D:\project\tabeer\rellax-qa-audit\03-admin-panel-automation-plan.md`.
+Automatic browser tests for the staging admin panel, https://stage.rellax.co.
+They log in as each role, click through the panel like a person, and make a report.
 
-## How to run
-Double-click **`RUN.bat`** and choose:
+- **Start the tests:** double-click `RUN.bat`
+- **See the result:** `reports\report.html`
+- **Safe by default:** the quick tests change nothing on staging
+- **Built with:** Python, pytest and Playwright
 
-| Key | What it does | Time |
-|---|---|---|
-| 1 | Check the logins of all roles (automatic, no codes to type) | ~1 min |
-| 2 | Quick tests of all roles: up to 158 read-only + validation tests, changes nothing on staging | ~4 min |
-| 3 | All flows: quick tests + 17 create/update flows on `QA-AUTO-…` records only | ~5 min |
-| 4 / 5 | Same as 2 / 3 but in a visible browser, slowed down, one test at a time | longer |
-| 6 | Open the last report | – |
+**Contents:** [Run the tests](#run-the-tests) · [Read the report](#read-the-report) · [Set up a new PC](#set-up-a-new-pc) ·
+[Logins](#logins) · [What is tested](#what-is-tested) · [Test data](#test-data) · [Known bugs](#known-bugs) · [For developers](#for-developers)
 
-The report (`reports\report.html`) opens at the end. For every **failed** test, `reports\failures\<test>\` has
-`screenshot.png`, `video.webm` and `trace.zip` (step-by-step replay:
-`.venv\Scripts\playwright show-trace reports\failures\<test>\trace.zip`).
+## Run the tests
 
-Commands (always use the project's Python in `.venv` – plain `pytest` will not work):
+Double-click **`RUN.bat`** and choose a number:
+
+| Key | What it does | Changes staging? | Time |
+|---|---|---|---|
+| 1 | Check the logins of all roles | No | about 1 min |
+| **2** | **Quick tests** of all roles (158 tests) | No | about 4 min |
+| 3 | **All flows:** quick tests and 17 create and update tests (175 tests) | Yes, `QA-AUTO` data and one tip, which is put back | about 5 min |
+| 4 | Watch the quick tests in a visible browser, one at a time | No | longer |
+| 5 | Watch all flows in a visible browser, one at a time | Yes, same as 3 | longer |
+| 6 | Open the last report | No | – |
+| 7 | Check the [known bugs](#known-bugs) again (5 tests) | No | – |
+| 8 | Test one role only | No | – |
+| 0 | Exit | – | – |
+
+**For every day, use 2.** Use 3 after a new version of the panel.
+
+## Read the report
+
+The report opens by itself when the tests finish.
+
+| Result | Meaning |
+|---|---|
+| Passed | The panel works as expected |
+| Failed | Something is different. Look at the files below before you report a bug |
+| Skipped | The test could not run. The reason is in the report, for example a login problem or a clinic without patients |
+
+Every failed test has a folder, `reports\failures\<test>\`:
+
+- `screenshot.png`: the page when it failed
+- `video.webm`: the whole test
+- `trace.zip`: every step, to replay with
+  `.venv\Scripts\playwright show-trace reports\failures\<test>\trace.zip`
+
+## Set up a new PC
+
+You need Windows and Python (tested with 3.13). Run these in the project folder:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\playwright install chromium
+Copy-Item .env.example .env
 ```
-.venv\Scripts\pytest                                  quick tests (4 in parallel)
-.venv\Scripts\pytest -m "not risky and not logout"    all flows
-.venv\Scripts\pytest --headed --slowmo 400 -n 0       watch, one at a time
-.venv\Scripts\pytest tests\test_partners.py           one file
-.venv\Scripts\pytest -m logout                        logout test (ends the saved login)
-```
-Faster runs without failure video/trace: set `RECORD_VIDEO=0` / `RECORD_TRACE=0` in `.env`.
 
-## Login details
-`.env` (private, git-ignored) holds `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optional `ADMIN_TOTP_SECRET`.
-The admin login has 2FA. With `ADMIN_TOTP_SECRET` (setup key from a 2FA reset; save it with
-`tools\set_totp_from_clipboard.ps1`) codes are generated automatically and you never type a code.
+Then fill in `.env` (see [Logins](#logins)) and choose **1** in `RUN.bat` to check it.
 
-## What is covered
-| Area | Read-only / validation (menu 2) | Create / update (menu 3) |
+## Logins
+
+Logins are in the file `.env`. It is private and is never pushed to GitHub.
+
+| Role | Names in `.env` start with |
+|---|---|
+| Admin | `ADMIN_` |
+| Partner (clinic owner) | `PARTNER_OWNER_` |
+| Provider Manager | `PROVIDER_MANAGER_` |
+| Provider User | `PROVIDER_USER_` |
+| Break Glass user | `BREAK_GLASS_` |
+
+Each role has three lines: `..._EMAIL`, `..._PASSWORD` and `..._TOTP_SECRET`.
+
+- **`TOTP_SECRET` is the 2FA setup key**, the long text under the QR code, not the 6-digit code. With it, the tests make
+  the codes themselves. For the Admin, copy the key and run `tools\set_totp_from_clipboard.ps1` to save it.
+- **First login of an account:** if the panel asks to set up 2FA, the tests do it and save the key in `.env`.
+- **Write every name only once.** A second, empty line hides the first one.
+
+| Problem | What to do |
+|---|---|
+| One role has a login problem | Read the reason in the window. Only that role is skipped |
+| `WRONG ACCOUNT` | The account has another role. Put the right account in `.env` |
+
+Optional settings in `.env`: `HEADLESS=0` shows the browser. `RECORD_VIDEO=0` and `RECORD_TRACE=0` make runs faster, but
+failed tests then have no video or trace.
+
+## What is tested
+
+### Admin
+
+| Screen | Quick tests (2) | All flows (3) also test |
 |---|---|---|
-| Login | page loads, empty fields, bad email format, wrong password, valid admin + 2FA | – |
-| Navigation | all 8 menu items open the right page | – |
-| Partners | columns, search, no-match, paging, detail sections, Add form + Cancel, required-field errors, invalid email, Add Provider User errors | create partner (with logo upload), values on detail page, change Patient Home Screen, add provider user, promote to Provider Manager and demote back |
-| App Users | columns, search, no-match, paging, user detail, Add form + Cancel, required-field errors, invalid email | create patient user under the QA partner, check detail |
-| Analytics | cards + chart, partner filter finds a partner | – |
-| Relaxation Tips | yearly list, Edit opens and leaves without saving | edit last tip, verify, restore original |
-| Password Reset | search box (no reset clicked) | – |
-| Break Glass | list columns, Add form + Cancel, required-field errors | – (never saved) |
-| Resources / Settings | guides shown / fields shown (nothing changed) | – |
+| Login | Empty fields, wrong email format, wrong password, correct login with 2FA, forgot password form | – |
+| Menu | All 8 items open the right page | – |
+| Partners | List, search, pages, details, Add form, required fields, wrong email, Add Provider User errors | Create a partner with a logo and check its details. Change home screen, referral code, plan, questionnaire and theme colour. Add a provider user, make them manager and change back. Refuse a duplicate email and a used referral code |
+| App Users | List, search, pages, details, Add form, required fields, partner required, wrong email, wrong date | Create a user, check every field and the partner's list. Refuse a duplicate email |
+| Analytics | Cards, chart, partner filter | – |
+| Relaxation Tips | List, open Edit and leave without saving | Edit one tip, check it, put it back |
+| Password Reset | Search a user. Reset is never clicked | – |
+| Break Glass | List, Add form, required fields, partner required, end before start | – |
+| Resources, Settings | Guides and fields are shown, passwords that do not match | – |
 
-**Never automated** (risky on shared staging): password/OTP reset, PHI grant/revoke, block/sponsor/payment,
-Export, saving a Break Glass record, Settings changes, deleting provider users.
+### Other roles
+
+These tests never save anything.
+
+| Role | What is checked |
+|---|---|
+| Partner, Provider Manager, Provider User | Their own menu opens, admin pages are refused, patients of another clinic are refused, users, study, activations, analytics, notifications and settings |
+| Partner and Provider Manager only | Provider Users: list, search and Add form |
+| Break Glass user | Sees only patients of its own partner, read-only. Everything else is refused |
+
+### Never automated
+
+Too risky on shared staging: password or OTP reset, health data access, block, sponsor, payments, Export, saving a
+Break Glass record, changing Settings, signing the BAA, and deleting provider users.
 
 ## Test data
-All records start with `QA-AUTO-` and use `@example.com` emails and 202-555-01xx phone numbers (reserved, nobody's).
-There is no cleanup yet: the panel has no delete for partners/app users. Ask the developers to remove `QA-AUTO-%` records.
 
-Two fixed test patients are read by the role tests, please keep them: `qaautopatient@yopmail.com` (clinic `automated`:
-Partner, Provider Manager, Provider User) and `qaautobreakglass@yopmail.com` (clinic `adminautomated`: Break Glass).
+- Names start with `QA-AUTO`. Emails end with `@example.com` and phone numbers are 202-555-01xx, so they belong to nobody.
+- Each run of **3** or **5** adds 1 partner, 1 provider user and 1 app user. **They are not deleted.** Ask the developers
+  to remove old `QA-AUTO` records now and then.
 
-## Findings from automation (check with the developers)
-1. **Add User** saves without a Partner – the user guide lists Partner as a form field, but it is not required.
-2. **Add Break Glass User** shows no "Partner required" error (guide says Partner is required). Not tested by saving, on purpose.
-3. **Add Partner**: if Save is pressed while the logo is still uploading, nothing happens and no message is shown.
+**Do not delete these.** The tests use them every time:
 
-## Roles (menu 1 = check logins, menu 8 = test one role)
-Tests run and are reported in this order; the report has a Role column and the window ends with a result per role.
+| Record | Used by |
+|---|---|
+| Partner `QA-AUTO-Partner-Shared` | Update tests |
+| Provider user `qa.auto.provider.shared@example.com` | Update tests |
+| App user `qa.auto.user.shared@example.com` | Update tests |
+| Patient `qaautopatient@yopmail.com` (clinic `automated`) | Partner, Provider Manager and Provider User tests |
+| Patient `qaautobreakglass@yopmail.com` (clinic `adminautomated`) | Break Glass tests |
 
-| Order | Role | .env lines | Tests |
-|---|---|---|---|
-| 1 | Admin | `ADMIN_*` | all other test files |
-| 2 | Partner (clinic owner) | `PARTNER_OWNER_*` | `tests/test_partner_owner.py` |
-| 3 | Provider Manager | `PROVIDER_MANAGER_*` | `tests/test_provider_manager.py` |
-| 4 | Provider User | `PROVIDER_USER_*` | `tests/test_provider_user.py` |
-| 5 | Break Glass user | `BREAK_GLASS_*` | `tests/test_break_glass_role.py` |
+The three shared records are made again if they are missing. The two patients are not.
 
-Checks shared by the clinic roles (2-4) are in `tests/clinic_checks.py`; saving is always blocked there. Only the owner and
-a manager can see and add Provider Users; only the owner has BAA and the study settings. The BAA is never signed by tests.
-Checks that need patients or the study program are skipped, with the reason, while the clinic has none.
-In `.env` every name may appear only once: a second, empty line hides the first one.
+## Known bugs
 
-Logins are automatic: options 2-5 and 8 first check them and log in again where needed, making the 2FA codes from the
-keys in `.env`. Nothing is typed. If one role has a login problem, the reason is shown and only that role is skipped.
-The server is asked which role each account really has; "WRONG ACCOUNT" means the account in `.env` has another role.
-If an account logs in for the first time ("Set up Authenticator"), the login finishes the 2FA setup itself and saves
-the key in `.env`, so its codes are automatic afterwards.
+Reported bugs have their own tests, so they do not make the normal report red. Choose **7** in `RUN.bat`:
 
-## Known bugs (menu 7)
-Tests marked `known_bug` re-check bugs already reported to the developers. They are **not** part of options 2–5,
-so those reports stay clean. Run **RUN.bat → 7**: FAILED means the bug is still there, PASSED means it is fixed
-(then remove the `known_bug` mark so the test joins the normal runs).
-- Add User and Edit User accept a date of birth in the future, as Admin, Provider Manager and Provider User (`test_add_user_future_date_of_birth_rejected`, `test_edit_user_future_date_of_birth_rejected`).
+- **Failed:** the bug is still there.
+- **Passed:** the bug is fixed. Remove the `known_bug` mark, and the test joins the normal runs.
 
-Bug list and requests for the developers: `D:\project\rellax-qa-audit\05-admin-findings-and-requests.md`.
+Now covered: **Add User and Edit User accept a date of birth in the future.**
 
-## Validation tests never save
-Tests that use the `block_writes` fixture stop every save request to the server. If the panel tries to save
-when it should refuse, nothing is saved and the test fails with "Validation missing".
+All bugs and requests for the developers are in `D:\project\rellax-qa-audit\05-admin-findings-and-requests.md`.
 
-## How the tests are built
-- One logged-in browser per run; **every test gets its own new tab**, so one failure cannot break the next test.
-- Tests wait for the panel's real server replies (lists, saves), not fixed pauses.
-- Read-only tests use the first row with real data, not blindly the first row.
-- Update tests reuse three fixed records kept on staging: partner `QA-AUTO-Partner-Shared`, provider user
-  `qa.auto.provider.shared@example.com`, app user `qa.auto.user.shared@example.com` (created again only if missing).
-  Create tests add 1 partner, 1 provider user and 1 app user per full run. Any single flow can run alone.
-- The Node.js Playwright starter that was in this folder was moved to `D:\project\rellax_admin_playwright_js`.
+## For developers
 
-## Layout
-- `pages/` – one class per screen. Fix locators here when the UI changes.
-- `tests/` – the tests. Markers: `smoke`, `login`, `negative`, `create`, `update`, `logout`, `risky`.
-- `tools/` – `login_once.py` (menu option 1), `discover.py` (read-only screen mapper), `set_totp_from_clipboard.ps1`.
-- `data/test_data.py` – synthetic QA data; `data/qa_logo.png` – test logo.
-- `session_store.py` – saved login session; `config.py` – reads `.env`, refuses non-staging URLs.
+### Commands
+
+Always use the Python in `.venv`. Plain `pytest` does not work.
+
+```powershell
+# Quick tests, 4 at a time
+.venv\Scripts\pytest
+
+# All flows (creates and changes QA-AUTO data)
+.venv\Scripts\pytest -m "not risky and not logout and not known_bug"
+
+# One role: admin, partner, manager, provider or breakglass
+.venv\Scripts\pytest --only-role partner
+
+# One file
+.venv\Scripts\pytest tests\test_partners.py
+
+# Watch one test at a time
+.venv\Scripts\pytest --headed --slowmo 400 -n 0
+
+# Logout test. It ends the saved login
+.venv\Scripts\pytest -m logout
+
+# Check all logins
+.venv\Scripts\python tools\login_once.py --all
+```
+
+### Files
+
+| Path | What it is |
+|---|---|
+| `pages/` | One class per screen. Fix locators here when the panel changes |
+| `tests/` | The tests. `clinic_checks.py` holds the checks shared by the three clinic roles |
+| `tools/login_once.py` | Checks and renews the logins |
+| `tools/discover.py` | Records every screen without saving anything, to help write new tests |
+| `data/` | Made-up test data and the test logo |
+| `config.py` | Reads `.env`. Refuses any address that is not staging |
+| `session_store.py` | Saves the logins between runs |
+| `conftest.py`, `pytest.ini` | Test setup, report and markers |
+
+### Rules for new tests
+
+1. Every test gets its own browser tab and can run alone.
+2. Wait for the panel's real answer. Avoid fixed waiting times.
+3. Validation tests use the `block_writes` fixture. It stops every save, and the test fails with "Validation missing" if the
+   panel tries to save.
+4. Mark tests that write: `create` or `update`. They must use `QA-AUTO` data only, and put back anything other people use, such as a tip.
+5. Do not expect data in a list. Use the first row that has data, or skip with a reason.
+
+The original plan is `D:\project\rellax-qa-audit\03-admin-panel-automation-plan.md`.
