@@ -11,7 +11,7 @@ class AnalyticsPage(BasePage):
 
     def __init__(self, page: Page):
         super().__init__(page)
-        self.partner_filter = page.get_by_role("combobox").filter(has_text=re.compile("Partner", re.I)).first
+        self.partner_filter = page.get_by_role("combobox").first  # the only dropdown; shows the chosen name
         self.chart_heading = page.get_by_role("heading", name="Referred User Stats")
         self.number_cards = page.get_by_role("heading").filter(has_text=re.compile(r"^\d[\d,]*$"))
 

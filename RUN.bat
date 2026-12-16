@@ -15,8 +15,8 @@ echo   4  Watch quick tests in a browser window (one test at a time)
 echo   5  Watch all flows in a browser window (one test at a time)
 echo   6  Open last report
 echo   7  Re-check known bugs (FAILED = bug still there, PASSED = fixed)
-echo   8  Login other roles (Provider Manager, Provider User, Break Glass)
-echo   9  Test ONE role (Admin, Provider Manager, Provider User, Break Glass)
+echo   8  Login other roles (Partner, Provider Manager, Provider User, Break Glass)
+echo   9  Test ONE role (Admin, Partner, Provider Manager, Provider User, Break Glass)
 echo   0  Exit
 echo.
 choice /c 1234567890 /n /m "Choose 1-9 or 0: "
@@ -58,8 +58,9 @@ goto done
 goto done
 
 :roles
-echo Checking the 3 logins. A code is asked only for an account that is not logged in.
+echo Checking the 4 logins. A code is asked only for an account that is not logged in.
 echo.
+%PY% tools\login_once.py --role partner --if-needed
 %PY% tools\login_once.py --role manager --if-needed
 %PY% tools\login_once.py --role provider --if-needed
 %PY% tools\login_once.py --role breakglass --if-needed
@@ -71,13 +72,14 @@ goto menu
 
 :onerole
 echo.
-echo   1 Admin    2 Provider Manager    3 Provider User    4 Break Glass
-choice /c 1234 /n /m "Which role? "
+echo   1 Admin    2 Partner    3 Provider Manager    4 Provider User    5 Break Glass
+choice /c 12345 /n /m "Which role? "
 set R=%errorlevel%
 if %R%==1 set ROLE=admin
-if %R%==2 set ROLE=manager
-if %R%==3 set ROLE=provider
-if %R%==4 set ROLE=breakglass
+if %R%==2 set ROLE=partner
+if %R%==3 set ROLE=manager
+if %R%==4 set ROLE=provider
+if %R%==5 set ROLE=breakglass
 %PY% tools\login_once.py --role %ROLE% --if-needed || goto loginfailed
 %PY% -m pytest --only-role %ROLE%
 goto done

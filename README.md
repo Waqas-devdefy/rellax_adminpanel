@@ -9,7 +9,7 @@ Double-click **`RUN.bat`** and choose:
 | Key | What it does | Time |
 |---|---|---|
 | 1 | Login: type the 6-digit code from your phone (only needed when the saved login has ended) | 20 s |
-| 2 | Quick tests of all roles: 125 read-only + validation tests, changes nothing on staging | ~4 min |
+| 2 | Quick tests of all roles: up to 157 read-only + validation tests, changes nothing on staging | ~4 min |
 | 3 | All flows: quick tests + 17 create/update flows on `QA-AUTO-…` records only | ~5 min |
 | 4 / 5 | Same as 2 / 3 but in a visible browser, slowed down, one test at a time | longer |
 | 6 | Open the last report | – |
@@ -65,12 +65,15 @@ Tests run and are reported in this order; the report has a Role column and the w
 | Order | Role | .env lines | Tests |
 |---|---|---|---|
 | 1 | Admin | `ADMIN_*` | all other test files |
-| 2 | Provider Manager | `PROVIDER_MANAGER_*` | `tests/test_provider_manager.py` (31 checks + 1 known bug, saving always blocked) |
-| 3 | Provider User | `PROVIDER_USER_*` | `tests/test_provider_user.py` (28 checks + 1 known bug, saving always blocked) |
-| 4 | Break Glass user | `BREAK_GLASS_*` | `tests/test_break_glass_role.py` (16 checks, read-only) |
+| 2 | Partner (clinic owner) | `PARTNER_OWNER_*` | `tests/test_partner_owner.py` |
+| 3 | Provider Manager | `PROVIDER_MANAGER_*` | `tests/test_provider_manager.py` |
+| 4 | Provider User | `PROVIDER_USER_*` | `tests/test_provider_user.py` |
+| 5 | Break Glass user | `BREAK_GLASS_*` | `tests/test_break_glass_role.py` |
 
-Checks that are the same for both provider roles are in `tests/clinic_checks.py`. The difference: only a Provider
-Manager can see and add Provider Users.
+Checks shared by the clinic roles (2-4) are in `tests/clinic_checks.py`; saving is always blocked there. Only the owner and
+a manager can see and add Provider Users; only the owner has BAA and the study settings. The BAA is never signed by tests.
+Checks that need patients or the study program are skipped, with the reason, while the clinic has none.
+In `.env` every name may appear only once: a second, empty line hides the first one.
 
 Menu 8 only logs in: "OK, already logged in" means there is nothing to do. A rejected code can be typed again (3 tries).
 The server is asked which role each account really has; "WRONG ACCOUNT" means the account in `.env` has another role.

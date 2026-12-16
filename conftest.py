@@ -30,7 +30,7 @@ def pytest_sessionstart(session):
 
 
 # ---------- roles: run and report in this order ----------
-ROLE_OF_FILE = {"test_provider_manager": "manager", "test_provider_user": "provider",
+ROLE_OF_FILE = {"test_partner_owner": "partner", "test_provider_manager": "manager", "test_provider_user": "provider",
                 "test_break_glass_role": "breakglass"}  # every other file tests the admin
 ROLE_ORDER = list(config.ROLE_NAMES)
 
@@ -44,7 +44,7 @@ def pytest_addoption(parser):
 
 
 def pytest_collection_modifyitems(config, items):
-    """Order: Admin, Provider Manager, Provider User, Break Glass. Logout ends the saved session, so it is last."""
+    """Order: Admin, Partner (owner), Provider Manager, Provider User, Break Glass. Logout ends the saved session, so it is last."""
     only = config.getoption("--only-role")
     if only:
         config.hook.pytest_deselected(items=[i for i in items if _role_of(i.nodeid) != only])
@@ -166,6 +166,24 @@ def _role_context(role, browser, browser_context_args):
 
 
 @pytest.fixture(scope="session")
+def partner_context(browser, browser_context_args):
+    context = _role_context("partner", browser, browser_context_args)
+    yield context
+    context.close()
+
+
+@pytest.fixture
+def partner_page(partner_context):
+    """The owner gets a "HIPAA BAA Pending" pop-up and first-time tips; close them whenever they cover the page.
+    The agreement is never signed."""
+    page = partner_context.new_page()
+    for name in ("Continue Without Access", "Done"):
+        page.add_locator_handler(page.get_by_role("button", name=name, exact=True), lambda button: button.click())
+    yield page
+    page.close()
+
+
+@pytest.fixture(scope="session")
 def manager_context(browser, browser_context_args):
     context = _role_context("manager", browser, browser_context_args)
     yield context
@@ -265,6 +283,10 @@ class WriteBlocker:
         if route.request.method == "GET":
             route.continue_()
         else:
+            if "/users/me/onboarding" in route.request.url:  # "tip seen" note the panel sends by itself
+                route.fulfill(status=200, content_type="application/json",
+                              headers={"Access-Control-Allow-Origin": "*"}, body="{}")
+                return
             self.attempts.append(f"{route.request.method} {route.request.url.split('?')[0].split('rellax.co')[-1]}")
             # answer as a refused save, so the panel shows this message instead of a "Failed to fetch" page
             route.fulfill(status=400, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
@@ -289,8 +311,8 @@ def breakglass_blocked(breakglass_page) -> WriteBlocker:
 
 @pytest.fixture
 def clinic_blocked(clinic_page) -> WriteBlocker:
-    """The provider accounts work in a clinic other testers use: tests never save anything there.
-    clinic_page is defined in each provider test file (manager or provider login)."""
+    """Clinic-role tests never save anything.
+    clinic_page is defined in each clinic test file (owner, manager or provider login)."""
     return WriteBlocker(clinic_page)
 
 

@@ -2,6 +2,7 @@
 
     .venv\\Scripts\\python tools\\login_once.py                       admin: log in now (asks for the 6-digit code)
     .venv\\Scripts\\python tools\\login_once.py --if-needed           only if the saved login has ended (RUN.bat uses this)
+    .venv\\Scripts\\python tools\\login_once.py --role partner        Partner (clinic owner) test account
     .venv\\Scripts\\python tools\\login_once.py --role manager        Provider Manager test account
     .venv\\Scripts\\python tools\\login_once.py --role provider       Provider User test account
 

@@ -90,9 +90,14 @@ def test_resources_guides(admin_page):
 
 @pytest.mark.smoke
 def test_settings_page_fields(admin_page):
-    page = SettingsPage(admin_page).goto()
+    with admin_page.expect_response(lambda r: "/v1/users/me" in r.url and r.request.method == "GET" and r.ok) as reply:
+        page = SettingsPage(admin_page).goto()
+    body = reply.value.json()
+    me = body.get("data") or body
     expect(admin_page.get_by_role("heading", name="Account Settings")).to_be_visible()
-    expect(admin_page.get_by_role("heading", name="General Settings")).to_be_visible()
-    for f in (page.current_password, page.new_password, page.confirm_password, page.referral_code):
+    for f in (page.current_password, page.new_password, page.confirm_password):
         expect(f).to_be_visible()
+    if me.get("activePartnerId"):  # General Settings are about the admin's own clinic; some admins have none
+        expect(admin_page.get_by_role("heading", name="General Settings")).to_be_visible()
+        expect(page.referral_code).to_be_visible()
     expect(page.change_password_button).to_be_visible()

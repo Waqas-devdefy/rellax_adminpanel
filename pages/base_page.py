@@ -100,8 +100,12 @@ class BasePage:
         assert picker is not None, "dropdown has no search box"
         picker.locator("input").first.fill(text)
         items = self._items(picker).filter(has_text=re.compile(re.escape(text), re.I))
-        expect(items.first).to_be_visible(timeout=15_000)
-        texts = [t.strip() for t in items.all_inner_texts()]
+        texts = []
+        for _ in range(5):  # the list redraws when the server's answer arrives: read again if caught in between
+            expect(items.first).to_be_visible(timeout=15_000)
+            texts = [t.strip() for t in items.all_inner_texts()]
+            if texts:
+                break
         self.page.keyboard.press("Escape")
         return texts
 

@@ -35,6 +35,8 @@ def _secret(name: str) -> str:
 # Logins per role: (email, password, 2FA key). "admin" is the platform admin above.
 ACCOUNTS = {
     "admin": (ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_TOTP_SECRET),
+    "partner": (os.getenv("PARTNER_OWNER_EMAIL", "").strip(), os.getenv("PARTNER_OWNER_PASSWORD", ""),
+                _secret("PARTNER_OWNER_TOTP_SECRET")),
     "manager": (os.getenv("PROVIDER_MANAGER_EMAIL", "").strip(), os.getenv("PROVIDER_MANAGER_PASSWORD", ""),
                 _secret("PROVIDER_MANAGER_TOTP_SECRET")),
     "provider": (os.getenv("PROVIDER_USER_EMAIL", "").strip(), os.getenv("PROVIDER_USER_PASSWORD", ""),
@@ -42,11 +44,11 @@ ACCOUNTS = {
     "breakglass": (os.getenv("BREAK_GLASS_EMAIL", "").strip(), os.getenv("BREAK_GLASS_PASSWORD", ""),
                    _secret("BREAK_GLASS_TOTP_SECRET")),
 }
-ROLE_ENV = {"admin": "ADMIN", "manager": "PROVIDER_MANAGER", "provider": "PROVIDER_USER", "breakglass": "BREAK_GLASS"}
-ROLE_NAMES = {"admin": "Admin", "manager": "Provider Manager", "provider": "Provider User",
+ROLE_ENV = {"admin": "ADMIN", "partner": "PARTNER_OWNER", "manager": "PROVIDER_MANAGER", "provider": "PROVIDER_USER", "breakglass": "BREAK_GLASS"}
+ROLE_NAMES = {"admin": "Admin", "partner": "Partner (owner)", "manager": "Provider Manager", "provider": "Provider User",
               "breakglass": "Break Glass user"}
 # What the server calls each role (GET /v1/users/me -> role). Used to catch an account saved under the wrong role.
-SERVER_ROLES = {"admin": "admin", "manager": "partner-manager", "provider": "partner-user",
+SERVER_ROLES = {"admin": "admin", "partner": "partner", "manager": "partner-manager", "provider": "partner-user",
                 "breakglass": "break-glass-user"}
 
 
