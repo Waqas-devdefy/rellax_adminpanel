@@ -39,6 +39,7 @@ def open_with_rows(list_page, what: str):
 class ClinicChecks:
     MENU = list(COMMON_MENU)      # menu items this role must see
     HIDDEN: list[str] = []        # extra menu items this role must not see
+    USER_COLUMNS = ClinicUsersPage.COLUMNS
 
     @pytest.fixture(autouse=True)
     def _nothing_saved(self, clinic_blocked):
@@ -74,7 +75,7 @@ class ClinicChecks:
     # ---------- app users (patients) ----------
     def test_user_list_and_search(self, clinic_page):
         users = open_with_rows(ClinicUsersPage(clinic_page), "patients")
-        users.expect_columns()
+        expect(users.headers).to_have_text(self.USER_COLUMNS)
         expect(users.export_button).to_have_count(0)
         email = users.usable_value("Email")
         users.search(email)

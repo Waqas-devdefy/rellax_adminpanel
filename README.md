@@ -9,7 +9,7 @@ Double-click **`RUN.bat`** and choose:
 | Key | What it does | Time |
 |---|---|---|
 | 1 | Login: type the 6-digit code from your phone (only needed when the saved login has ended) | 20 s |
-| 2 | Quick tests of all roles: up to 157 read-only + validation tests, changes nothing on staging | ~4 min |
+| 2 | Quick tests of all roles: up to 158 read-only + validation tests, changes nothing on staging | ~4 min |
 | 3 | All flows: quick tests + 17 create/update flows on `QA-AUTO-…` records only | ~5 min |
 | 4 / 5 | Same as 2 / 3 but in a visible browser, slowed down, one test at a time | longer |
 | 6 | Open the last report | – |
@@ -53,6 +53,9 @@ Export, saving a Break Glass record, Settings changes, deleting provider users.
 ## Test data
 All records start with `QA-AUTO-` and use `@example.com` emails and 202-555-01xx phone numbers (reserved, nobody's).
 There is no cleanup yet: the panel has no delete for partners/app users. Ask the developers to remove `QA-AUTO-%` records.
+
+The `automated` clinic has one fixed test patient, Qaauto Patient (`qaautopatient@yopmail.com`): please keep it, the
+clinic-role tests read it.
 
 ## Findings from automation (check with the developers)
 1. **Add User** saves without a Partner – the user guide lists Partner as a form field, but it is not required.

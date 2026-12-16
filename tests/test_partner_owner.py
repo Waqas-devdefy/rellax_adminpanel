@@ -7,8 +7,8 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from pages.clinic_pages import COMMON_MENU, ClinicPage
-from tests.clinic_checks import ClinicChecks, StaffChecks
+from pages.clinic_pages import COMMON_MENU, ClinicPage, ClinicUserFormPage, ClinicUsersPage
+from tests.clinic_checks import ClinicChecks, StaffChecks, open_with_rows
 
 pytestmark = [pytest.mark.roles, pytest.mark.smoke]
 
@@ -21,7 +21,27 @@ def clinic_page(partner_page):
 class TestPartnerOwner(StaffChecks, ClinicChecks):
     MENU = [*COMMON_MENU, "Provider Users", "BAA"]
     STAFF_COLUMNS = [*StaffChecks.STAFF_COLUMNS, "Actions"]
-    test_cannot_open_edit_user = None  # not known yet if an owner may edit patients: check once the clinic has one
+    USER_COLUMNS = [*ClinicUsersPage.COLUMNS, "Actions"]
+    test_cannot_open_edit_user = None  # an owner MAY edit patients, see test_edit_patient_sends_correct_data
+
+
+def test_edit_patient_sends_correct_data(clinic_page, clinic_blocked):
+    """Change the last name and press Save; the save is stopped, so the patient never really changes."""
+    users = open_with_rows(ClinicUsersPage(clinic_page), "patients")
+    href = users.rows.first.locator("a").first.get_attribute("href")
+    clinic_page.goto(href + "/edit")
+    expect(clinic_page.get_by_role("heading", name="Edit User")).to_be_visible(timeout=30_000)
+    form = ClinicUserFormPage(clinic_page)
+    expect(form.first_name).not_to_have_value("")
+    form.last_name.fill("Changed")
+    # Edit requires a phone and a date of birth, although Add does not (BUG-5 in the findings file)
+    if not form.phone.input_value():
+        form.phone.fill("+12025550101")
+    if not form.date_of_birth.input_value():
+        form.date_of_birth.fill("1985-06-15")
+    with clinic_page.expect_request(lambda r: r.method == "PUT" and href in r.url) as info:
+        form.save()
+    assert info.value.post_data_json["lastName"] == "Changed"
 
 
 def test_baa_opens_from_menu(clinic_page, clinic_blocked):
