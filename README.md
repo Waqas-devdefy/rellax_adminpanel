@@ -8,13 +8,12 @@ Double-click **`RUN.bat`** and choose:
 
 | Key | What it does | Time |
 |---|---|---|
-| 1 | Login: type the 6-digit code from your phone (only needed when the saved login has ended) | 20 s |
+| 1 | Check the logins of all roles (automatic, no codes to type) | ~1 min |
 | 2 | Quick tests of all roles: up to 158 read-only + validation tests, changes nothing on staging | ~4 min |
 | 3 | All flows: quick tests + 17 create/update flows on `QA-AUTO-…` records only | ~5 min |
 | 4 / 5 | Same as 2 / 3 but in a visible browser, slowed down, one test at a time | longer |
 | 6 | Open the last report | – |
 
-Options 2–5 check the login first and ask for the code only if it has ended.
 The report (`reports\report.html`) opens at the end. For every **failed** test, `reports\failures\<test>\` has
 `screenshot.png`, `video.webm` and `trace.zip` (step-by-step replay:
 `.venv\Scripts\playwright show-trace reports\failures\<test>\trace.zip`).
@@ -62,7 +61,7 @@ clinic-role tests read it.
 2. **Add Break Glass User** shows no "Partner required" error (guide says Partner is required). Not tested by saving, on purpose.
 3. **Add Partner**: if Save is pressed while the logo is still uploading, nothing happens and no message is shown.
 
-## Roles (menu 8 = log in, menu 9 = test one role)
+## Roles (menu 1 = check logins, menu 8 = test one role)
 Tests run and are reported in this order; the report has a Role column and the window ends with a result per role.
 
 | Order | Role | .env lines | Tests |
@@ -78,7 +77,8 @@ a manager can see and add Provider Users; only the owner has BAA and the study s
 Checks that need patients or the study program are skipped, with the reason, while the clinic has none.
 In `.env` every name may appear only once: a second, empty line hides the first one.
 
-Menu 8 only logs in: "OK, already logged in" means there is nothing to do. A rejected code can be typed again (3 tries).
+Logins are automatic: options 2-5 and 8 first check them and log in again where needed, making the 2FA codes from the
+keys in `.env`. Nothing is typed. If one role has a login problem, the reason is shown and only that role is skipped.
 The server is asked which role each account really has; "WRONG ACCOUNT" means the account in `.env` has another role.
 If an account logs in for the first time ("Set up Authenticator"), the login finishes the 2FA setup itself and saves
 the key in `.env`, so its codes are automatic afterwards.

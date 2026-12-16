@@ -110,14 +110,15 @@ class LoginPage(BasePage):
             expect(self.mfa_code).to_be_visible()
             if not totp_secret and not ask_code:
                 raise RuntimeError("Login asks for a 2FA code: set the TOTP_SECRET in .env or type the code when asked")
-            tries = 1 if totp_secret else 3  # a typed code can be wrong or just expired: ask again
+            tries = 2 if totp_secret else 3  # used or just expired: try the next code / ask again
             for left in range(tries - 1, -1, -1):
                 if self._submit_code(totp_code(totp_secret) if totp_secret else ask_code(), timeout):
                     break
                 if not left:
                     raise RuntimeError("2FA code rejected ('Unable to Verify'): wrong or expired code, "
                                        "or a code from a different account")
-                print(f"    Code not accepted. Wait for a NEW code and check it is for {email} ({left} tries left).")
+                if not totp_secret:
+                    print(f"    Code not accepted. Wait for a NEW code and check it is for {email} ({left} tries left).")
         self.wait_until_logged_in(timeout)
         return self
 

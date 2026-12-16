@@ -1,7 +1,7 @@
 """Break Glass (emergency access) user: may only look at the patients of its own partner.
 
 Every test here only looks: saving is blocked (fixture breakglass_blocked). Skipped until the
-BREAK_GLASS_* login is in .env (RUN.bat -> 8 logs it in; its 2FA key is saved automatically).
+BREAK_GLASS_* login is in .env (RUN.bat -> 1 logs it in; its 2FA key is saved automatically).
 """
 import re
 
@@ -18,10 +18,13 @@ SENT_BACK = ["/admin/password-reset", "/resources", "/settings", "/users/new", "
 ADMIN_MENU = ["Partners", "Analytics", "Relaxation Tips", "Password Reset", "Break Glass Users", "Resources"]
 
 
-def open_users(page) -> AppUsersListPage:
+def open_users(page, need_patient=True) -> AppUsersListPage:
     users = AppUsersListPage(page)
-    page.goto("/users")
-    expect(users.rows.first).to_be_visible(timeout=30_000)
+    with page.expect_response(lambda r: "/v1/users?" in r.url, timeout=30_000):
+        page.goto("/users")
+    users.wait_for_rows()
+    if need_patient and users.rows.count() == 0:
+        pytest.skip("The Break Glass user's clinic has no patients yet, so there is nothing to check")
     return users
 
 
@@ -91,7 +94,7 @@ def test_patient_of_another_partner_is_refused(admin_page, breakglass_page, brea
     admin_users.open_user_row(admin_users.row_with("qa.auto.user.shared@example.com").first)
     user_path = re.search(r"/users/\d+", admin_page.url).group(0)
 
-    open_users(breakglass_page)  # not in its list...
+    open_users(breakglass_page, need_patient=False)  # not in its list...
     with breakglass_page.expect_response(lambda r: "/v1/users?" in r.url):
         breakglass_page.get_by_placeholder("Search User").fill("qa.auto.user.shared")
     expect(breakglass_page.locator("tbody tr").filter(has_text="qa.auto.user.shared")).to_have_count(0)

@@ -90,26 +90,16 @@ def browser_context_args(browser_context_args):
     return {**browser_context_args, "base_url": config.BASE_URL, "viewport": {"width": 1440, "height": 900}}
 
 
-def _logged_in(browser, context_args) -> bool:
-    """Open the panel with the saved session and see whether it lands inside or on the login page."""
-    context = session_store.new_context(browser, **context_args)
-    page = context.new_page()
-    try:
-        page.goto("/partners")
-        inside = page.get_by_role("link", name="Partners")
-        outside = page.get_by_test_id("email")
-        expect(inside.or_(outside).first).to_be_visible(timeout=30_000)
-        return inside.is_visible()
-    finally:
-        context.close()
-
-
 # ---------- login once per run ----------
 @pytest.fixture(scope="session")
 def admin_login(browser, browser_context_args, pytestconfig):
     if not config.HAS_CREDENTIALS:
         pytest.skip(config.MISSING_LOGIN)
-    if session_store.STATE.exists() and _logged_in(browser, browser_context_args):
+    me = session_store.who_is_logged_in(browser, "admin", **browser_context_args)
+    if me:  # also makes sure the saved login is the account now in .env
+        problem = config.wrong_role("admin", me["role"])
+        if problem:
+            pytest.exit(problem, returncode=1)
         return
 
     def ask_code():
@@ -149,7 +139,7 @@ def _role_context(role, browser, browser_context_args):
     if not me:
         email, password, secret = config.ACCOUNTS[role]
         if not secret:
-            pytest.skip(f"{who} saved login has ended: log in with RUN.bat -> 8")
+            pytest.skip(f"{who} saved login has ended: log in with RUN.bat -> 1")
         context = browser.new_context(**browser_context_args)
         page = context.new_page()
         LoginPage(page).open().login_as_admin(email, password, secret)

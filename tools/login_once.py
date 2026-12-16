@@ -1,13 +1,12 @@
-"""Log in to the panel and save the session for the test runs.
+"""Log in to the panel and save the sessions for the test runs.
 
-    .venv\\Scripts\\python tools\\login_once.py                       admin: log in now (asks for the 6-digit code)
-    .venv\\Scripts\\python tools\\login_once.py --if-needed           only if the saved login has ended (RUN.bat uses this)
-    .venv\\Scripts\\python tools\\login_once.py --role partner        Partner (clinic owner) test account
-    .venv\\Scripts\\python tools\\login_once.py --role manager        Provider Manager test account
-    .venv\\Scripts\\python tools\\login_once.py --role provider       Provider User test account
+    .venv\\Scripts\\python tools\\login_once.py --all                   every role in .env, only where needed (RUN.bat -> 1)
+    .venv\\Scripts\\python tools\\login_once.py --all --no-ask          same, but never asks for a code (before test runs)
+    .venv\\Scripts\\python tools\\login_once.py --role manager          one role, log in again now
+                                             (admin, partner, manager, provider, breakglass; add --if-needed)
 
-Logins come from .env (see .env.example). Sessions are saved in .auth/ (git-ignored), one per role.
-With a TOTP_SECRET in .env the code is generated automatically and nothing is asked.
+Logins come from .env (see .env.example). With a role's TOTP_SECRET there, its 2FA code is made automatically and
+nothing is asked. Sessions are saved in .auth/ (git-ignored), one per role.
 """
 import sys
 from pathlib import Path
@@ -23,12 +22,6 @@ from pages.login_page import LoginPage, ask_code_in_terminal  # noqa: E402
 def inside_panel(page):
     """Logout is in every role's menu; the login page has the email field."""
     return page.get_by_role("button", name="Logout")
-
-
-def stop_if_wrong_role(role: str, me: dict):
-    problem = config.wrong_role(role, me["role"])
-    if problem:
-        raise SystemExit(problem)
 
 
 def save_key_in_env(role: str, key: str):
@@ -47,46 +40,75 @@ def save_key_in_env(role: str, key: str):
     print("To also use this account on your phone, add that key in your authenticator app (\"enter a setup key\").")
 
 
+class LoginProblem(Exception):
+    """A login that cannot be used; the text says what to do."""
+
+
+def check_role(role: str, me: dict):
+    problem = config.wrong_role(role, me["role"])
+    if problem:
+        raise LoginProblem(problem)
+
+
+def log_in(browser, role: str, if_needed: bool, ask: bool):
+    who = config.ROLE_NAMES[role]
+    prefix = config.ROLE_ENV[role]
+    if not config.has_login(role):
+        raise LoginProblem(f"no login yet. Fill {prefix}_EMAIL and {prefix}_PASSWORD in .env")
+    email, password, secret = config.ACCOUNTS[role]
+    if if_needed:
+        me = session_store.who_is_logged_in(browser, role)
+        if me:
+            check_role(role, me)
+            print(f"  OK   {who:<18} {email}")
+            return
+    if not secret and not ask:
+        raise LoginProblem(f"saved login has ended and there is no {prefix}_TOTP_SECRET in .env. Use RUN.bat -> 1")
+    print(f"  ...  {who:<18} logging in", flush=True)
+    if not secret:
+        print(f"       Have the code for {email} ready in your authenticator app.", flush=True)
+    context = browser.new_context(base_url=config.BASE_URL, viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    try:
+        LoginPage(page).open().login_as_admin(email, password, secret, ask_code=ask_code_in_terminal if ask else None,
+                                              timeout=30_000, on_new_secret=lambda k: save_key_in_env(role, k))
+        expect(inside_panel(page)).to_be_visible(timeout=30_000)
+        session_store.save(context, page, role)
+    except Exception as exc:
+        config.REPORTS.mkdir(exist_ok=True)
+        shot = config.REPORTS / f"login_failed_{role}.png"
+        page.screenshot(path=str(shot))
+        reason = ("email or password not accepted: check both in .env"
+                  if page.get_by_text("Unable to Authenticate").is_visible() else str(exc).splitlines()[0])
+        raise LoginProblem(f"{reason} ({email}). Screenshot: reports\\{shot.name}")
+    finally:
+        context.close()
+    me = session_store.who_is_logged_in(browser, role)
+    if not me:
+        raise LoginProblem("logged in, but the saved session does not open the panel")
+    check_role(role, me)
+    print(f"  OK   {who:<18} {email} (logged in now)")
+
+
 def main():
     args = sys.argv[1:]
-    if_needed = "--if-needed" in args
-    role = args[args.index("--role") + 1] if "--role" in args else "admin"
-    if role not in config.ACCOUNTS:
-        raise SystemExit(f"Unknown role '{role}'. Use one of: {', '.join(config.ACCOUNTS)}")
-    who = config.ROLE_NAMES[role]
-    if not config.has_login(role):
-        prefix = config.ROLE_ENV[role]
-        raise SystemExit(f"{who}: fill {prefix}_EMAIL and {prefix}_PASSWORD in .env first.")
-    email, password, secret = config.ACCOUNTS[role]
+    every = "--all" in args
+    roles = list(config.ACCOUNTS) if every else [args[args.index("--role") + 1] if "--role" in args else "admin"]
+    if roles[0] not in config.ACCOUNTS:
+        raise SystemExit(f"Unknown role '{roles[0]}'. Use one of: {', '.join(config.ACCOUNTS)}")
+    print("Checking logins:")
+    failed = []
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        if if_needed:
-            me = session_store.who_is_logged_in(browser, role)
-            if me:
-                stop_if_wrong_role(role, me)
-                print(f"{who}: OK, already logged in ({email}). Nothing to do.")
-                return
-        print(f"\n=== {who}: {email} ===\nOpening the login page, please wait...", flush=True)
-        if not secret:
-            print("Have this account's code ready in your authenticator app.", flush=True)
-        context = browser.new_context(base_url=config.BASE_URL, viewport={"width": 1440, "height": 900})
-        page = context.new_page()
-        try:
-            LoginPage(page).open().login_as_admin(email, password, secret, ask_code=ask_code_in_terminal,
-                                                  timeout=30_000, on_new_secret=lambda k: save_key_in_env(role, k))
-            expect(inside_panel(page)).to_be_visible(timeout=30_000)
-        except Exception as exc:
-            config.REPORTS.mkdir(exist_ok=True)
-            shot = config.REPORTS / f"login_failed_{role}.png"
-            page.screenshot(path=str(shot))
-            raise SystemExit(f"{who} LOGIN FAILED: {exc}\nScreenshot: reports\\{shot.name}")
-        session_store.save(context, page, role)
-        context.close()
-        me = session_store.who_is_logged_in(browser, role)
-        if not me:
-            raise SystemExit(f"{who} LOGIN FAILED: logged in, but the saved session does not open the panel.")
-        stop_if_wrong_role(role, me)
-        print(f"{who} LOGGED IN - session saved.")
+        for role in roles:  # one after the other: a 2FA code can be used only once
+            try:
+                log_in(browser, role, if_needed=every or "--if-needed" in args, ask="--no-ask" not in args)
+            except LoginProblem as problem:
+                failed.append(role)
+                print(f"  PROBLEM  {config.ROLE_NAMES[role]}: {problem}")
+    # a problem with another role only skips that role's tests; without the admin nothing can run
+    if failed and (not every or "admin" in failed):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
